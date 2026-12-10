@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<!--
+  Mock-up of the SEQTA Engage integration in Home Assistant, for the README
+  and the Reddit post. ALL DATA IS MADE UP: no real student, school, teacher
+  or room appears here.
+
+  Render to images/screenshot.png with a headless browser at 1280x800, then crop to 1280x712, e.g.
+    msedge --headless --screenshot=images/screenshot.png --window-size=1280,800 tools/screenshot_mock.html
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SEQTA Engage mock-up</title>
+<style>
+  /* Colours close to Home Assistant's default dark theme. */
+  :root {
+    --bg: #111318;
+    --card: #1c1f26;
+    --line: #2c303a;
+    --text: #e3e5e8;
+    --muted: #9aa0aa;
+    --blue: #2563eb;
+    --amber: #f59e0b;
+    --green: #22c55e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    width: 1280px;
+    height: 800px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    overflow: hidden;
+  }
+  /* Top bar, like a dashboard view header. */
+  .top {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
+    font-size: 20px;
+    font-weight: 600;
+  }
+  .top .tag {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 3px 10px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 400px;
+    gap: 16px;
+    padding: 16px 24px;
+  }
+  .card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+
+  /* Week calendar */
+  .week { display: grid; grid-template-columns: 52px repeat(5, 1fr); }
+  .week .head {
+    text-align: center;
+    color: var(--muted);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .week .head b { display: block; color: var(--text); font-size: 15px; }
+  .week .head.today b { color: var(--blue); }
+  .times, .day { position: relative; height: 560px; }
+  .times div {
+    position: absolute;
+    right: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    transform: translateY(-50%);
+  }
+  .day { border-left: 1px solid var(--line); }
+  .day.today { background: rgba(37, 99, 235, 0.06); }
+  .ev {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 12px;
+    line-height: 1.25;
+    overflow: hidden;
+    background: rgba(37, 99, 235, 0.28);
+    border-left: 3px solid var(--blue);
+  }
+  .ev small { display: block; color: var(--muted); font-size: 11px; }
+  .ev.sport { background: rgba(34, 197, 94, 0.22); border-left-color: var(--green); }
+  .ev.home { background: rgba(154, 160, 170, 0.18); border-left-color: var(--muted); }
+  .now {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 2px solid #ef4444;
+  }
+
+  /* Sensor tiles */
+  .tiles { display: flex; flex-direction: column; gap: 10px; }
+  .tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--card);
+    border-radius: 14px;
+    padding: 12px 14px;
+  }
+  .icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    flex: none;
+  }
+  .tile .name { color: var(--muted); font-size: 12px; }
+  .tile .value { font-size: 15px; font-weight: 600; }
+  .tile .sub { color: var(--muted); font-size: 12px; }
+  .blue { background: rgba(37, 99, 235, 0.22); }
+  .amber { background: rgba(245, 158, 11, 0.22); }
+  .green { background: rgba(34, 197, 94, 0.22); }
+  .note {
+    position: absolute;
+    right: 24px;
+    bottom: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span>&#127891;</span> School
+    <span class="tag">SEQTA Engage for Home Assistant</span>
+  </div>
+
+  <div class="grid">
+    <!-- Week calendar, filled in by the script below -->
+    <div class="card">
+      <h2>Sam &middot; Timetable</h2>
+      <div class="week" id="week"></div>
+    </div>
+
+    <!-- Sensors for the same child -->
+    <div class="tiles">
+      <div class="tile"><div class="icon blue">&#127979;</div>
+        <div><div class="name">Sam School day</div><div class="value">On</div>
+        <div class="sub">Day C &middot; 6 classes</div></div></div>
+      <div class="tile"><div class="icon green">&#128085;</div>
+        <div><div class="name">Sam Uniform</div><div class="value">Sports uniform</div>
+        <div class="sub">Tomorrow: Normal uniform</div></div></div>
+      <div class="tile"><div class="icon blue">&#128208;</div>
+        <div><div class="name">Sam Current class</div><div class="value">Mathematics</div>
+        <div class="sub">11:00&ndash;11:50 &middot; Room B12 &middot; Ms Taylor</div></div></div>
+      <div class="tile"><div class="icon blue">&#10145;&#65039;</div>
+        <div><div class="name">Sam Next class</div><div class="value">Science</div>
+        <div class="sub">11:50 &middot; Lab 2 &middot; Mr Okafor</div></div></div>
+      <div class="tile"><div class="icon amber">&#128203;</div>
+        <div><div class="name">Sam Assignments due</div><div class="value">2</div>
+        <div class="sub">Next: English &ndash; Persuasive essay, Fri 23 Oct</div></div></div>
+      <div class="tile"><div class="icon green">&#128196;</div>
+        <div><div class="name">Sam Latest report</div><div class="value">2026 Semester 1</div>
+        <div class="sub">Saved to NAS and OneDrive</div></div></div>
+      <div class="tile"><div class="icon amber">&#128172;</div>
+        <div><div class="name">Sam Latest feedback</div><div class="value">Volcano report</div>
+        <div class="sub">Science &middot; saved to NAS and OneDrive</div></div></div>
+    </div>
+  </div>
+  <div class="note">Example data</div>
+
+<script>
+// Made-up week. Times are minutes after 08:30; the view runs to 15:45.
+const START = 8 * 60 + 30, END = 15 * 60 + 45, HEIGHT = 560;
+const y = (hhmm) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return ((h * 60 + m - START) / (END - START)) * HEIGHT;
+};
+const days = [
+  ["Mon", 19, [["08:40","08:55","Homegroup","","home"],["08:55","10:35","English","Room B12"],["11:00","11:50","Mathematics","Room B12"],["11:50","12:40","Music","Studio 1"],["13:50","15:30","Art","Art Room"]]],
+  ["Tue", 20, [["08:40","08:55","Homegroup","","home"],["08:55","09:45","Science","Lab 2"],["09:45","10:35","Mathematics","Room B12"],["11:00","12:40","Physical Education","Gym","sport"],["13:50","14:40","History","Room C4"],["14:40","15:30","Chinese","Room C1"]]],
+  ["Wed", 21, [["08:40","08:55","Homegroup","","home"],["08:55","10:35","Physical Education","Oval","sport"],["11:00","11:50","Mathematics","Room B12"],["11:50","12:40","Science","Lab 2"],["13:50","14:40","English","Room B12"],["14:40","15:30","Digital Tech","Lab 5"]]],
+  ["Thu", 22, [["08:40","08:55","Homegroup","","home"],["08:55","09:45","Chinese","Room C1"],["09:45","10:35","English","Room B12"],["11:00","12:40","Science","Lab 2"],["13:50","15:30","Mathematics","Room B12"]]],
+  ["Fri", 23, [["08:40","08:55","Homegroup","","home"],["08:55","09:45","Chapel","Hall"],["09:45","10:35","Geography","Room C4"],["11:00","11:50","English","Room B12"],["11:50","12:40","Music","Studio 1"],["13:50","15:30","Sport","Oval","sport"]]],
+];
+const TODAY = 2; // Wednesday
+const week = document.getElementById("week");
+week.insertAdjacentHTML("beforeend", '<div class="head"></div>');
+days.forEach(([name, date], i) => {
+  week.insertAdjacentHTML("beforeend",
+    `<div class="head${i === TODAY ? " today" : ""}">${name}<b>${date}</b></div>`);
+});
+let times = '<div class="times">';
+for (let h = 9; h <= 15; h++) times += `<div style="top:${y(h + ":00")}px">${h}:00</div>`;
+week.insertAdjacentHTML("beforeend", times + "</div>");
+days.forEach(([, , events], i) => {
+  let col = `<div class="day${i === TODAY ? " today" : ""}">`;
+  for (const [from, to, subject, room, kind] of events) {
+    const top = y(from), h = y(to) - top - 2;
+    col += `<div class="ev ${kind || ""}" style="top:${top}px;height:${h}px">${subject}` +
+      (h > 30 && room ? `<small>${from} &middot; ${room}</small>` : "") + "</div>";
+  }
+  if (i === TODAY) col += `<div class="now" style="top:${y("11:38")}px"></div>`;
+  week.insertAdjacentHTML("beforeend", col + "</div>");
+});
+</script>
+</body>
+</html>

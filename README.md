@@ -15,6 +15,10 @@ It only reads; nothing is ever written to SEQTA.
 
 ## What you get
 
+![Timetable calendar and sensors in Home Assistant (mock-up with example data)](images/screenshot.png)
+
+*Mock-up with made-up example data.*
+
 Each child on your parent login becomes a device with:
 
 | Entity | What it shows |
