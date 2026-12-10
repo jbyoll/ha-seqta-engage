@@ -140,6 +140,37 @@ class Assignments(unittest.TestCase):
         ])
 
 
+REPORT_ROWS = (
+    {"uuid": "old", "types": "Semester 1", "terms": "2026S1Jun", "year": "Y06",
+     "created_date": "2026-06-25 21:24:22.682561+10",
+     "filename": "123!!2026 S1-Lee_Sam!.pdf"},
+    {"uuid": "new", "types": "Semester 2", "terms": "2026S2Jun", "year": "Y06",
+     "created_date": "2026-12-10 16:44:15.811616+11"},
+    {"uuid": "", "types": "Semester 2"},                      # cannot be downloaded
+    {"uuid": "bare", "created_date": "not a date"},
+)
+
+
+class Reports(unittest.TestCase):
+    def test_newest_first_and_rows_without_uuid_skipped(self):
+        found = model.parse_reports(list(REPORT_ROWS))
+        self.assertEqual([r.uuid for r in found], ["new", "old", "bare"])
+        self.assertEqual(found[0].title, "2026 Semester 2")
+        self.assertEqual(found[0].year_level, "Y06")
+        self.assertEqual(found[0].published.date(), date(2026, 12, 10))
+
+    def test_file_name_is_tidy_and_never_seqtas_own(self):
+        found = model.parse_reports(list(REPORT_ROWS))
+        self.assertEqual(found[0].filename, "2026 Semester 2 - Y06 (2026-12-10).pdf")
+        self.assertNotIn("Lee", found[1].filename)
+        # A row with almost nothing still gets a usable name.
+        self.assertEqual(found[2].filename, "Report.pdf")
+
+    def test_unsafe_characters_are_replaced(self):
+        report = model.parse_reports([{"uuid": "x", "types": "Term 3/4: Interim?"}])[0]
+        self.assertEqual(report.filename, "Term 3_4_ Interim.pdf")
+
+
 class Names(unittest.TestCase):
     def test_first_name_unless_shared(self):
         names = model.display_names([(1, "Sam Lee"), (2, "Kim Lee"), (3, "Sam Wong")])

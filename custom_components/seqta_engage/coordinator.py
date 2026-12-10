@@ -18,7 +18,9 @@ from .const import (
     CONF_DAILY_SUMMARY,
     CONF_DAYS_AHEAD,
     CONF_NORMAL_UNIFORM,
+    CONF_ONEDRIVE_ENTRY,
     CONF_PERIOD_TIMES,
+    CONF_REPORTS_FOLDER,
     CONF_SCAN_INTERVAL,
     CONF_SPORT_KEYWORDS,
     CONF_SPORT_UNIFORM,
@@ -35,8 +37,10 @@ from .model import (
     looks_partial,
     parse_assignments,
     parse_period_times,
+    parse_reports,
     sport_pattern,
 )
+from .reports import ReportArchiver
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,6 +80,12 @@ class SeqtaCoordinator(DataUpdateCoordinator[dict[int, Child]]):
         self.last_success: datetime | None = None
         # How many partial-looking replies in a row, per child.
         self._suspect: dict[int, int] = {}
+        # Optional copy of report PDFs to OneDrive (None when not set up).
+        self.archiver: ReportArchiver | None = None
+        if onedrive_entry := options[CONF_ONEDRIVE_ENTRY]:
+            self.archiver = ReportArchiver(
+                hass, self, onedrive_entry, options[CONF_REPORTS_FOLDER]
+            )
 
     def uniform(self, day: SchoolDay) -> str:
         """The uniform wording for one school day."""
@@ -88,6 +98,7 @@ class SeqtaCoordinator(DataUpdateCoordinator[dict[int, Child]]):
         No call to SEQTA is made; the entities just re-read the stored data.
         """
         if self.data:
+            # The report copier listens too, so a failed copy is retried.
             self.async_update_listeners()
 
     async def _async_update_data(self) -> dict[int, Child]:
@@ -135,11 +146,21 @@ class SeqtaCoordinator(DataUpdateCoordinator[dict[int, Child]]):
                     _LOGGER.debug("No assignment list for %s: %s", names[child_id], err)
                     assignments = old.assignments if old else []
 
+                # The same goes for the list of school reports.
+                try:
+                    reports = parse_reports(await self.client.reports(child_id))
+                except SeqtaAuthError:
+                    raise
+                except (SeqtaError, KeyError, TypeError, ValueError) as err:
+                    _LOGGER.debug("No report list for %s: %s", names[child_id], err)
+                    reports = old.reports if old else []
+
                 result[child_id] = Child(
                     id=child_id,
                     name=names[child_id],
                     days=days,
                     assignments=assignments,
+                    reports=reports,
                 )
         except SeqtaAuthError as err:
             # Starts Home Assistant's "re-enter your password" flow.

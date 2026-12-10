@@ -19,6 +19,9 @@ import aiohttp
 # Every Engage call is a POST under this path on the school's own site.
 API_PATH = "/seqta/parent/"
 TIMEOUT = aiohttp.ClientTimeout(total=30)
+# Report PDFs are a few MB, so they get longer, and a size limit as a backstop.
+FILE_TIMEOUT = aiohttp.ClientTimeout(total=120)
+MAX_FILE_BYTES = 50 * 1024 * 1024
 
 
 class SeqtaError(Exception):
@@ -164,3 +167,44 @@ class SeqtaClient:
         if not isinstance(payload, list):
             raise SeqtaError("SEQTA sent an unexpected assessment list")
         return payload
+
+    async def reports(self, child_id: int) -> list[dict]:
+        """Return the child's published school reports (details, not files)."""
+        payload = await self._call("load/reports", {"student": child_id})
+        if not isinstance(payload, list):
+            raise SeqtaError("SEQTA sent an unexpected report list")
+        return payload
+
+    async def _file(self, uuid: str) -> bytes | None:
+        """GET one report file. None means "not a PDF", usually signed out."""
+        try:
+            async with self._session.get(
+                self._base + "load/file",
+                params={"type": "report", "file": uuid},
+                timeout=FILE_TIMEOUT,
+            ) as resp:
+                if resp.status in (401, 403):
+                    return None
+                if resp.status >= 400:
+                    raise SeqtaConnectionError(f"load/file: HTTP {resp.status}")
+                data = await resp.read()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise SeqtaConnectionError(f"load/file: {type(err).__name__}") from err
+        if len(data) > MAX_FILE_BYTES:
+            raise SeqtaError("that report is larger than 50 MB")
+        # SEQTA redirects to the PDF. Anything else (a login page, an error
+        # page) is not the report.
+        return data if data[:5] == b"%PDF-" else None
+
+    async def report_pdf(self, uuid: str) -> bytes:
+        """Download one report as PDF bytes, signing in again if needed."""
+        if not self._signed_in:
+            await self.login()
+        data = await self._file(uuid)
+        if data is None:
+            # Most likely the session expired: sign in again and retry once.
+            await self.login()
+            data = await self._file(uuid)
+            if data is None:
+                raise SeqtaError("SEQTA did not return a PDF for that report")
+        return data

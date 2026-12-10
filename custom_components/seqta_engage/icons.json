@@ -34,6 +34,9 @@
       },
       "last_update": {
         "default": "mdi:cloud-check"
+      },
+      "latest_report": {
+        "default": "mdi:file-certificate"
       }
     }
   }

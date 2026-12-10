@@ -27,6 +27,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> boo
     # must not mix with other integrations (or a second parent login).
     session = async_create_clientsession(hass, cookie_jar=aiohttp.CookieJar())
     coordinator = SeqtaCoordinator(hass, entry, session)
+    if coordinator.archiver:
+        await coordinator.archiver.async_load()  # "already copied" ledger
     # Raises "not ready" (retried later) or starts the re-login flow.
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -35,6 +37,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> boo
     entry.async_on_unload(
         async_track_time_change(hass, coordinator.async_tick, second=0)
     )
+    # Copy any report that is not in OneDrive yet, now and after each refresh.
+    if coordinator.archiver:
+        entry.async_on_unload(coordinator.async_add_listener(coordinator.archiver.kick))
+        coordinator.archiver.kick()
     # Options changes take effect via a reload.
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True

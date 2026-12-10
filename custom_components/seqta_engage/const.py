@@ -14,6 +14,8 @@ CONF_SPORT_UNIFORM = "sport_uniform"    # wording for a sport day
 CONF_NORMAL_UNIFORM = "normal_uniform"  # wording for any other school day
 CONF_DAILY_SUMMARY = "daily_summary"    # all-day calendar event per school day
 CONF_PERIOD_TIMES = "period_times"      # fixes for wrong period times
+CONF_ONEDRIVE_ENTRY = "onedrive_entry"  # OneDrive account for report PDFs
+CONF_REPORTS_FOLDER = "reports_folder"  # folder for them inside OneDrive
 
 DEFAULT_OPTIONS: dict[str, Any] = {
     # Schools publish a term or semester at a time; SEQTA returns nothing for
@@ -25,6 +27,9 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     CONF_NORMAL_UNIFORM: "Normal uniform",
     CONF_DAILY_SUMMARY: True,
     CONF_PERIOD_TIMES: "",
+    # No OneDrive account by default: reports are listed but not copied.
+    CONF_ONEDRIVE_ENTRY: None,
+    CONF_REPORTS_FOLDER: "School Reports",
 }
 
 # Past days kept in the calendar, so last week is still visible.

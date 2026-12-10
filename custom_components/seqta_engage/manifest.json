@@ -1,6 +1,9 @@
 {
   "domain": "seqta_engage",
   "name": "SEQTA Engage",
+  "after_dependencies": [
+    "onedrive"
+  ],
   "codeowners": [
     "@jbyoll"
   ],
@@ -10,5 +13,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/jbyoll/ha-seqta-engage/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

@@ -107,6 +107,26 @@ def _assignment_attrs(coord: SeqtaCoordinator, child: Child, now: datetime) -> d
     }
 
 
+def _report_attrs(coord: SeqtaCoordinator, child: Child, now: datetime) -> dict[str, Any]:
+    """Details of the newest report, and where its OneDrive copy is."""
+    if not child.reports:
+        return {}
+    newest = child.reports[0]
+    attrs: dict[str, Any] = {
+        "published": newest.published.isoformat() if newest.published else None,
+        "year_level": newest.year_level,
+        "reports": [r.title for r in child.reports],
+    }
+    if coord.archiver:
+        # None until the copy has finished.
+        attrs["onedrive_path"] = coord.archiver.onedrive_path(newest)
+        attrs["copied_to_onedrive"] = sum(
+            1 for r in child.reports if r.uuid in coord.archiver.done
+        )
+        attrs["onedrive_error"] = coord.archiver.last_error
+    return attrs
+
+
 SENSORS: tuple[SeqtaSensorDescription, ...] = (
     SeqtaSensorDescription(
         key="uniform",
@@ -155,6 +175,15 @@ SENSORS: tuple[SeqtaSensorDescription, ...] = (
         native_unit_of_measurement="assignments",
         value=lambda coord, child, now: len(_upcoming(child, now)),
         attrs=_assignment_attrs,
+    ),
+    SeqtaSensorDescription(
+        key="latest_report",
+        # e.g. "2026 Semester 2". Changes when the school publishes a report,
+        # which makes it a handy automation trigger.
+        value=lambda coord, child, now: (
+            child.reports[0].title if child.reports else None
+        ),
+        attrs=_report_attrs,
     ),
     SeqtaSensorDescription(
         key="last_update",

@@ -31,6 +31,8 @@ PARTIAL_MIN_DAYS = 5
 # One line of the "period times" option: "Period 1 (J) = 08:55-09:45".
 _PERIOD_LINE = re.compile(r"(.+?)\s*=\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Anything that is not a letter, digit, space or one of ( ) - _ . in a file name.
+_UNSAFE_NAME = re.compile(r"[^\w ()\-.]")
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,31 @@ class Assignment:
     due: date
 
 
+@dataclass(frozen=True)
+class Report:
+    """One published school report (a PDF kept by SEQTA)."""
+
+    uuid: str  # what SEQTA wants when the file is downloaded
+    title: str  # e.g. "2026 Semester 2"
+    year_level: str  # e.g. "Y06"; "" when SEQTA gives none
+    published: datetime | None  # when the school published it
+
+    @property
+    def filename(self) -> str:
+        """A tidy file name: '2026 Semester 2 - Y06 (2026-12-10).pdf'.
+
+        SEQTA's own file name is not used: it is full of punctuation and can
+        hold the student's name. The date keeps reissued reports apart.
+        """
+        name = self.title
+        if self.year_level:
+            name += f" - {self.year_level}"
+        if self.published:
+            name += f" ({self.published:%Y-%m-%d})"
+        # Only characters that are safe in a file name on any system.
+        return _UNSAFE_NAME.sub("_", name).strip(" ._") + ".pdf"
+
+
 @dataclass
 class Child:
     """One student and their published timetable."""
@@ -92,6 +119,7 @@ class Child:
     name: str  # name shown in Home Assistant (first name when unique)
     days: dict[date, SchoolDay] = field(default_factory=dict)
     assignments: list[Assignment] = field(default_factory=list)
+    reports: list[Report] = field(default_factory=list)  # newest first
 
 
 # ---- Options text -> usable values ------------------------------------------
@@ -255,6 +283,44 @@ def parse_assignments(rows: list[dict]) -> list[Assignment]:
             )
         )
     return sorted(found, key=lambda a: (a.due, a.title))
+
+
+def parse_reports(rows: list[dict]) -> list[Report]:
+    """Read SEQTA's report list, newest first.
+
+    Each row has uuid, types ("Semester 2"), terms ("2026S2Jun"), year ("Y06")
+    and created_date ("2026-12-10 16:44:15.811616+11"), as seen on a real
+    school's site. Rows without a uuid cannot be downloaded and are skipped.
+    """
+    found: list[Report] = []
+    for row in rows:
+        uuid = str(row.get("uuid") or "").strip()
+        if not uuid:
+            continue
+        try:
+            published = datetime.fromisoformat(str(row.get("created_date") or ""))
+        except ValueError:
+            published = None
+        # The calendar year comes from the term code, else the publish date.
+        terms = str(row.get("terms") or "")
+        year = terms[:4] if terms[:4].isdigit() else (
+            str(published.year) if published else ""
+        )
+        kind = str(row.get("types") or "").strip() or "Report"
+        found.append(
+            Report(
+                uuid=uuid,
+                title=f"{year} {kind}".strip(),
+                year_level=str(row.get("year") or "").strip(),
+                published=published,
+            )
+        )
+    # Undated reports sort last.
+    return sorted(
+        found,
+        key=lambda r: r.published.timestamp() if r.published else 0,
+        reverse=True,
+    )
 
 
 def display_names(listed: list[tuple[int, str]]) -> dict[int, str]:

@@ -1,3 +1,5 @@
+![SEQTA Engage for Home Assistant](images/banner.png)
+
 # SEQTA Engage for Home Assistant
 
 Brings each child's school timetable from **SEQTA Engage** (the parent site many
@@ -24,6 +26,7 @@ Each child on your parent login becomes a device with:
 | `sensor.<child>_classes_today` | Number of classes; the full list is in the attributes. |
 | `sensor.<child>_next_school_day` | Date of the next school day, with its uniform, cycle day and classes. |
 | `sensor.<child>_assignments_due` | Number of upcoming assignments; the list is in the attributes. |
+| `sensor.<child>_latest_report` | Title of the newest school report, e.g. "2026 Semester 2". Changes when the school publishes one. Can copy every report PDF to OneDrive (see below). |
 | `binary_sensor.<child>_school_day` | On when there are classes today. Off on weekends, holidays and pupil-free days. |
 | `sensor.<child>_last_update` | When SEQTA last answered (diagnostic). |
 
@@ -57,6 +60,8 @@ A sibling who appears in SEQTA later is picked up automatically.
 | Wording for a sport day / other day | Sports uniform / Normal uniform | |
 | Add an all-day summary to the calendar | on | |
 | Period time fixes | empty | See below. |
+| Copy school reports to OneDrive | off | Pick your OneDrive account. See below. |
+| OneDrive folder for reports | School Reports | |
 
 ### When SEQTA shows the wrong times
 
@@ -69,6 +74,18 @@ Home Group am (J) = 08:40-08:55
 Period 1 (J) = 08:55-09:45
 Period 2 (J) = 09:45-10:35
 ```
+
+### School reports to OneDrive
+
+Set up Home Assistant's own **OneDrive** integration first, then pick that
+account under Configure. Every report PDF SEQTA lists is uploaded once to
+`Apps/Home Assistant/School Reports/<child>/`, named like
+`2026 Semester 2 - Y06 (2026-12-10).pdf`. New reports follow at the next
+check. Nothing is kept on the Home Assistant machine: the PDF passes through a
+temporary file in the media folder that is deleted straight after the upload.
+
+The `latest_report` sensor's attributes show the OneDrive path of the newest
+report, how many reports have been copied, and the last upload error if any.
 
 ## Example: morning announcement
 

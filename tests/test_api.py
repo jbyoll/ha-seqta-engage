@@ -29,6 +29,9 @@ class FakeReply:
             raise self._body
         return self._body
 
+    async def read(self):
+        return self._body
+
 
 class FakeJar:
     def __init__(self):
@@ -50,6 +53,7 @@ class FakeSeqta:
         self.expire_once = False   # next data call says "not signed in"
         self.http_status = 200
         self.raise_error = None
+        self.file_bytes = b"%PDF-1.7 pretend report"
 
     def post(self, url, json=None, timeout=None):
         path = url.split("/seqta/parent/")[1]
@@ -68,7 +72,9 @@ class FakeSeqta:
             self.expire_once = False
             self.signed_in = False
             return FakeReply(200, {"status": "401"})
-        if path == "load/timetable" and json.get("list"):
+        if path == "load/reports":
+            payload = [{"uuid": "abc-123", "types": "Semester 2"}]
+        elif path == "load/timetable" and json.get("list"):
             payload = [{"id": 11, "name": " Sam Lee "}, {"id": 12, "name": "Kim Lee"}]
         elif path == "load/timetable":
             payload = {"items": [{"type": "class", "student": json["student"]}],
@@ -76,6 +82,18 @@ class FakeSeqta:
         else:
             payload = [{"id": 1, "title": "Essay", "due": "2027-03-01"}]
         return FakeReply(200, {"status": "200", "payload": payload})
+
+
+    def get(self, url, params=None, timeout=None):
+        """A report file: the PDF when signed in, a login page when not."""
+        self.calls.append((url.split("/seqta/parent/")[1], params))
+        if self.http_status != 200:
+            return FakeReply(self.http_status, b"")
+        if not self.signed_in or self.expire_once:
+            self.expire_once = False
+            self.signed_in = False
+            return FakeReply(200, b"<html>please sign in</html>")
+        return FakeReply(200, self.file_bytes)
 
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):
@@ -125,6 +143,22 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         self.site.http_status = 401
         with self.assertRaises(api.SeqtaAuthError):
             await self.client.children()
+
+    async def test_report_list_and_download(self):
+        self.assertEqual((await self.client.reports(11))[0]["uuid"], "abc-123")
+        self.assertEqual(await self.client.report_pdf("abc-123"), b"%PDF-1.7 pretend report")
+        self.assertEqual(self.site.calls[-1],
+                         ("load/file", {"type": "report", "file": "abc-123"}))
+
+    async def test_download_signs_in_again_when_the_session_expired(self):
+        await self.client.children()
+        self.site.expire_once = True
+        self.assertTrue((await self.client.report_pdf("abc-123")).startswith(b"%PDF-"))
+
+    async def test_download_that_is_not_a_pdf_is_refused(self):
+        self.site.file_bytes = b"<html>report not found</html>"
+        with self.assertRaises(api.SeqtaError):
+            await self.client.report_pdf("abc-123")
 
     async def test_errors_never_carry_the_password(self):
         self.site.password = "changed"

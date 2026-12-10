@@ -30,7 +30,9 @@ from .const import (
     CONF_DAILY_SUMMARY,
     CONF_DAYS_AHEAD,
     CONF_NORMAL_UNIFORM,
+    CONF_ONEDRIVE_ENTRY,
     CONF_PERIOD_TIMES,
+    CONF_REPORTS_FOLDER,
     CONF_SCAN_INTERVAL,
     CONF_SPORT_KEYWORDS,
     CONF_SPORT_UNIFORM,
@@ -173,6 +175,8 @@ class SeqtaOptionsFlow(OptionsFlow):
             # replaces the old value.
             user_input.setdefault(CONF_PERIOD_TIMES, "")
             user_input.setdefault(CONF_SPORT_KEYWORDS, "")
+            # Same for a cleared OneDrive account: None turns the copy off.
+            user_input.setdefault(CONF_ONEDRIVE_ENTRY, None)
             try:
                 parse_period_times(user_input[CONF_PERIOD_TIMES])
             except ValueError:
@@ -209,6 +213,17 @@ class SeqtaOptionsFlow(OptionsFlow):
                 ): selector.TextSelector(
                     selector.TextSelectorConfig(multiline=True)
                 ),
+                # Optional copy of report PDFs through HA's OneDrive
+                # integration. Left empty = off.
+                vol.Optional(
+                    CONF_ONEDRIVE_ENTRY,
+                    description={"suggested_value": current[CONF_ONEDRIVE_ENTRY]},
+                ): selector.ConfigEntrySelector(
+                    selector.ConfigEntrySelectorConfig(integration="onedrive")
+                ),
+                vol.Required(
+                    CONF_REPORTS_FOLDER, default=current[CONF_REPORTS_FOLDER]
+                ): str,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

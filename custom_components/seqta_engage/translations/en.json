@@ -45,13 +45,17 @@
           "sport_uniform": "Wording for a sport day",
           "normal_uniform": "Wording for any other school day",
           "daily_summary": "Add an all-day summary to the calendar",
-          "period_times": "Period time fixes (optional)"
+          "period_times": "Period time fixes (optional)",
+          "onedrive_entry": "Copy school reports to OneDrive (optional)",
+          "reports_folder": "OneDrive folder for reports"
         },
         "data_description": {
           "days_ahead": "SEQTA returns nothing for terms the school has not published yet, so a long window is harmless.",
           "sport_keywords": "Comma-separated. Whole words only, so PE does not match Performing Arts. Leave empty to turn the uniform check off.",
           "daily_summary": "One all-day entry per school day, e.g. \"Sports uniform - Day A: Maths, English, PE\".",
-          "period_times": "Only needed if SEQTA shows wrong times for some periods. One per line: Period name = start-end, e.g. Period 1 (J) = 08:55-09:45. The period name is shown as an attribute of the class sensors."
+          "period_times": "Only needed if SEQTA shows wrong times for some periods. One per line: Period name = start-end, e.g. Period 1 (J) = 08:55-09:45. The period name is shown as an attribute of the class sensors.",
+          "onedrive_entry": "Pick your OneDrive account. Set it up first under Settings > Devices & services > Add integration > OneDrive. Leave empty to turn this off. Each report PDF is uploaded once and nothing is kept on Home Assistant.",
+          "reports_folder": "Reports appear in OneDrive under Apps/Home Assistant/<this folder>/<child>."
         }
       }
     },
@@ -94,6 +98,9 @@
       },
       "last_update": {
         "name": "Last update"
+      },
+      "latest_report": {
+        "name": "Latest report"
       }
     }
   }
