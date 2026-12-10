@@ -23,9 +23,11 @@ How it behaves:
   destination, also across restarts. Switching a destination on copies
   everything SEQTA still lists, oldest first.
 * Each file is fetched from SEQTA once, even when it goes to both places.
-* A failure (NAS offline, OneDrive signed out) stops the run; it is tried
-  again after ``RETRY_MINUTES``. One destination failing does not undo the
-  other.
+* OneDrive sometimes fails one request with a bare "UnknownError" that works
+  when tried again, so each upload is retried twice, 30 seconds apart.
+* A destination that still fails (NAS offline, OneDrive signed out) is left
+  alone for ``RETRY_MINUTES``; the other destination carries on meanwhile.
+  A failure to fetch from SEQTA pauses the whole run instead.
 * Feedback is looked for in the background, never during Home Assistant's
   start-up: every term on the first pass, then only the two newest terms.
 """
@@ -41,7 +43,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceNotFound
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -67,6 +69,10 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
 RETRY_MINUTES = 15
+# A failed upload is tried again this many times, this far apart, before the
+# destination waits RETRY_MINUTES (OneDrive has brief one-off failures).
+QUICK_RETRIES = 2
+QUICK_RETRY_SECONDS = 30
 # Folder for the short-lived temporary file, inside HA's media folder.
 TEMP_FOLDER = ".seqta_engage_tmp"
 # The part of OneDrive that Home Assistant's integration writes to.
@@ -175,7 +181,10 @@ class ReportArchiver:
         self._scanned_all: set[int] = set()  # children whose every term was read
         self._last_scan: datetime | None = None
         self._task: asyncio.Task | None = None
-        self._not_before: datetime | None = None  # no retry before this time
+        # No new attempt before these times: per (kind, destination), and for
+        # the whole run after SEQTA itself failed.
+        self._wait_until: dict[tuple[str, str], datetime] = {}
+        self._run_wait_until: datetime | None = None
 
     @property
     def enabled(self) -> bool:
@@ -214,10 +223,19 @@ class ReportArchiver:
         )
 
     # --- what needs doing ---------------------------------------------------
+    def _waiting(self, kind: str, destination: str) -> bool:
+        """True while a destination is resting after a failure."""
+        until = self._wait_until.get((kind, destination))
+        return until is not None and dt_util.utcnow() < until
+
     def _missing(self, job: Job) -> list[str]:
-        """The switched-on destinations this file has not reached."""
+        """The switched-on, not-resting destinations this file has not reached."""
         have = self.done.get(job.key, {})
-        return [d for d in self.bases[job.kind] if d not in have]
+        return [
+            d
+            for d in self.bases[job.kind]
+            if d not in have and not self._waiting(job.kind, d)
+        ]
 
     def _jobs(self, children: list[Child]) -> list[Job]:
         """Every file that should exist, oldest first within each child."""
@@ -284,7 +302,7 @@ class ReportArchiver:
         """
         if self._task and not self._task.done():
             return
-        if self._not_before and dt_util.utcnow() < self._not_before:
+        if self._run_wait_until and dt_util.utcnow() < self._run_wait_until:
             return
         children = list((self.coordinator.data or {}).values())
         if not children:
@@ -325,6 +343,8 @@ class ReportArchiver:
             self.coordinator.async_update_listeners()
 
         for job in self._jobs(children):
+            # Checked per job: a destination that failed earlier in this run
+            # is resting, and is skipped for the rest of it.
             missing = self._missing(job)
             if not missing:
                 continue
@@ -332,7 +352,9 @@ class ReportArchiver:
                 # One fetch serves every destination.
                 data = await job.fetch()
             except (SeqtaError, KeyError, TypeError, ValueError) as err:
+                # SEQTA itself is the problem: pause the whole run.
                 self._failed(missing, job, err)
+                self._run_wait_until = dt_util.utcnow() + timedelta(minutes=RETRY_MINUTES)
                 return
             for destination in missing:
                 try:
@@ -341,8 +363,13 @@ class ReportArchiver:
                     else:
                         path = await self._upload(job, data)
                 except (HomeAssistantError, OSError) as err:
+                    # Rest this destination only; the other one carries on.
                     self._failed([destination], job, err)
-                    return
+                    self._wait_until[(job.kind, destination)] = dt_util.utcnow() + timedelta(
+                        minutes=RETRY_MINUTES
+                    )
+                    continue
+                self._wait_until.pop((job.kind, destination), None)
                 self.done.setdefault(job.key, {})[destination] = {
                     "path": path,
                     "at": dt_util.utcnow().isoformat(),
@@ -357,7 +384,6 @@ class ReportArchiver:
         text = str(err) or type(err).__name__
         for destination in destinations:
             self.errors[(job.kind, destination)] = text
-        self._not_before = dt_util.utcnow() + timedelta(minutes=RETRY_MINUTES)
         _LOGGER.warning(
             "Could not copy the %s for %s (%s), retrying in %d min: %s",
             job.label,
@@ -404,16 +430,36 @@ class ReportArchiver:
         destination = "/".join((self.bases[job.kind][ONEDRIVE], *job.folders))
         await self.hass.async_add_executor_job(_write, path, data)
         try:
-            await self.hass.services.async_call(
-                "onedrive",
-                "upload",
-                {
-                    "config_entry_id": self.onedrive_entry_id,
-                    "filename": [path],
-                    "destination_folder": destination,
-                },
-                blocking=True,
-            )
+            last: Exception | None = None
+            for attempt in range(QUICK_RETRIES + 1):
+                if attempt:
+                    await asyncio.sleep(QUICK_RETRY_SECONDS)
+                try:
+                    await self.hass.services.async_call(
+                        "onedrive",
+                        "upload",
+                        {
+                            "config_entry_id": self.onedrive_entry_id,
+                            "filename": [path],
+                            "destination_folder": destination,
+                        },
+                        blocking=True,
+                    )
+                except ServiceNotFound:
+                    raise  # OneDrive integration not loaded: no point retrying now
+                except HomeAssistantError as err:
+                    last = err
+                    _LOGGER.debug(
+                        "OneDrive upload of %s failed (try %d): %s",
+                        job.filename,
+                        attempt + 1,
+                        err,
+                    )
+                else:
+                    last = None
+                    break
+            if last is not None:
+                raise last
         finally:
             # Never leave the temporary copy on the Home Assistant machine.
             await self.hass.async_add_executor_job(_remove, path)
