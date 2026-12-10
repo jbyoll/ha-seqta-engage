@@ -9,7 +9,7 @@ Usage (from the repo root; needs Pillow and the Windows Segoe UI fonts):
 
 Outputs:
   custom_components/seqta_engage/brand/
-    icon.png 256, icon@2x.png 512, dark_icon(.png/@2x) for the dark theme,
+    icon.png 256, icon@2x.png 512 (one icon for both themes),
     logo.png (h=128), logo@2x.png (h=256), dark_logo variants
   images/banner.png 1280x640 for the README / GitHub social preview
 """
@@ -158,10 +158,12 @@ images = os.path.join(OUT, "images")
 os.makedirs(brand, exist_ok=True)
 os.makedirs(images, exist_ok=True)
 
-# Light and dark sets: the icon is the same, only the wordmark colour differs.
+# The icon carries its own tile, so one version serves both themes. Home
+# Assistant rejects a dark_icon identical to icon, so none is written.
+draw_icon(256).save(os.path.join(brand, "icon.png"), optimize=True)
+draw_icon(512).save(os.path.join(brand, "icon@2x.png"), optimize=True)
+# Only the wordmark colour differs between the light and dark logos.
 for prefix, text in (("", TEXT_LIGHT), ("dark_", TEXT_DARK)):
-    draw_icon(256).save(os.path.join(brand, f"{prefix}icon.png"), optimize=True)
-    draw_icon(512).save(os.path.join(brand, f"{prefix}icon@2x.png"), optimize=True)
     draw_logo(128, text).save(os.path.join(brand, f"{prefix}logo.png"), optimize=True)
     draw_logo(256, text).save(os.path.join(brand, f"{prefix}logo@2x.png"), optimize=True)
 
