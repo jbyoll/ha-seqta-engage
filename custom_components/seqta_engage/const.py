@@ -1,0 +1,35 @@
+"""Constants and option defaults for the SEQTA Engage integration."""
+
+from __future__ import annotations
+
+from typing import Any
+
+DOMAIN = "seqta_engage"
+
+# ---- Options (Configure dialog) ---------------------------------------------
+CONF_DAYS_AHEAD = "days_ahead"          # how far ahead to read the timetable
+CONF_SCAN_INTERVAL = "scan_interval"    # hours between refreshes
+CONF_SPORT_KEYWORDS = "sport_keywords"  # class names that mean sports uniform
+CONF_SPORT_UNIFORM = "sport_uniform"    # wording for a sport day
+CONF_NORMAL_UNIFORM = "normal_uniform"  # wording for any other school day
+CONF_DAILY_SUMMARY = "daily_summary"    # all-day calendar event per school day
+CONF_PERIOD_TIMES = "period_times"      # fixes for wrong period times
+
+DEFAULT_OPTIONS: dict[str, Any] = {
+    # Schools publish a term or semester at a time; SEQTA returns nothing for
+    # terms not published yet, so a long window is harmless.
+    CONF_DAYS_AHEAD: 120,
+    CONF_SCAN_INTERVAL: 6,
+    CONF_SPORT_KEYWORDS: "Physical Education, Phys Ed, PE, Sport, Sports",
+    CONF_SPORT_UNIFORM: "Sports uniform",
+    CONF_NORMAL_UNIFORM: "Normal uniform",
+    CONF_DAILY_SUMMARY: True,
+    CONF_PERIOD_TIMES: "",
+}
+
+# Past days kept in the calendar, so last week is still visible.
+PAST_DAYS = 7
+
+# A reply that looks partial (see model.looks_partial) is ignored this many
+# times in a row. After that it is believed: the timetable really changed.
+PARTIAL_ACCEPT_AFTER = 3

@@ -1,0 +1,127 @@
+# SEQTA Engage for Home Assistant
+
+Brings each child's school timetable from **SEQTA Engage** (the parent site many
+Australian schools use) into Home Assistant: a calendar of every class, what
+uniform to wear, the current and next class, and assignments that are due.
+
+Unofficial. Not affiliated with or endorsed by SEQTA or Education Horizons.
+It only reads; nothing is ever written to SEQTA.
+
+> **Status: early release.** Built from a script that has run daily against one
+> school. The Home Assistant side is new and has had little real-world use yet.
+> Please open an issue with what you see at your school.
+
+## What you get
+
+Each child on your parent login becomes a device with:
+
+| Entity | What it shows |
+|---|---|
+| `calendar.<child>_timetable` | Every class (double periods joined), an optional all-day summary such as "Sports uniform - Day A: Maths, English, PE", and assignments on their due date. On while a class is running. |
+| `sensor.<child>_uniform` | "Sports uniform" or "Normal uniform" for today (wording is yours to change). Attributes give the next school day's uniform, for an evening reminder. |
+| `sensor.<child>_cycle_day` | Today's timetable cycle day, e.g. "Day A". |
+| `sensor.<child>_current_class` / `_next_class` | Subject, with room, teacher, period and times as attributes. |
+| `sensor.<child>_classes_today` | Number of classes; the full list is in the attributes. |
+| `sensor.<child>_next_school_day` | Date of the next school day, with its uniform, cycle day and classes. |
+| `sensor.<child>_assignments_due` | Number of upcoming assignments; the list is in the attributes. |
+| `binary_sensor.<child>_school_day` | On when there are classes today. Off on weekends, holidays and pupil-free days. |
+| `sensor.<child>_last_update` | When SEQTA last answered (diagnostic). |
+
+A sibling who appears in SEQTA later is picked up automatically.
+
+## Requirements
+
+- Your school uses **SEQTA Engage** and you have a parent login with a
+  **username and password**. Schools that only allow single sign-on (Microsoft,
+  Google) are not supported: the integration tells you so during setup.
+- Home Assistant 2026.12 or newer.
+
+## Install
+
+1. In HACS (or the Marketplace), add `https://github.com/jbyoll/ha-seqta-engage`
+   as a custom repository of type **Integration**, then download it.
+2. Restart Home Assistant.
+3. **Settings > Devices & services > Add integration > SEQTA Engage.**
+4. Enter the address you use to open SEQTA Engage (for example
+   `engage.myschool.edu.au`), your username and your password.
+
+## Options
+
+**Settings > Devices & services > SEQTA Engage > Configure**
+
+| Option | Default | Notes |
+|---|---|---|
+| Read the timetable this far ahead | 120 days | SEQTA returns nothing for terms not published yet. |
+| Check SEQTA every | 6 hours | Timetables change rarely. |
+| Classes that need the sports uniform | Physical Education, Phys Ed, PE, Sport, Sports | Whole words, so "PE" does not match "Performing Arts". Empty turns the check off. |
+| Wording for a sport day / other day | Sports uniform / Normal uniform | |
+| Add an all-day summary to the calendar | on | |
+| Period time fixes | empty | See below. |
+
+### When SEQTA shows the wrong times
+
+Some schools enter loose times for some periods (for example a homegroup that
+"runs" all morning). Give the real times, one period per line. The period name
+is the `period` attribute of the class sensors.
+
+```
+Home Group am (J) = 08:40-08:55
+Period 1 (J) = 08:55-09:45
+Period 2 (J) = 09:45-10:35
+```
+
+## Example: morning announcement
+
+```yaml
+automation:
+  - alias: "School: what to wear"
+    trigger:
+      - platform: time
+        at: "07:00:00"
+    condition:
+      - condition: state
+        entity_id: binary_sensor.sam_school_day
+        state: "on"
+    action:
+      - service: tts.speak
+        target:
+          entity_id: tts.home_assistant_cloud
+        data:
+          media_player_entity_id: media_player.kitchen
+          message: >-
+            Sam, it's {{ states('sensor.sam_cycle_day') }}.
+            Wear your {{ states('sensor.sam_uniform') | lower }}.
+            First up is {{ states('sensor.sam_next_class') }}.
+```
+
+## Good to know
+
+- **Privacy.** Your password is stored in Home Assistant and sent only to your
+  school's SEQTA site, over HTTPS. No other service is contacted.
+- **SEQTA has no official parent API.** This uses the same calls as the Engage
+  web page, so a SEQTA update can break it.
+- **Outages.** If SEQTA is down, the entities keep showing the last timetable;
+  check "Last update" to see how old it is. If a reply suddenly lists far fewer
+  school days than before, it is ignored (up to three times in a row) in case
+  SEQTA sent an incomplete answer.
+- **Assignments** use field names taken from another open-source client and
+  have not been checked against real data yet. A problem there never affects
+  the timetable.
+
+## Development
+
+`api.py` and `model.py` do not import Home Assistant, so the tests need only
+Python and aiohttp:
+
+```
+python -m unittest discover -s tests -v
+```
+
+## Credits
+
+The sign-in sequence follows
+[geoffwatts/schoolkid-engage](https://github.com/geoffwatts/schoolkid-engage) (MIT).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

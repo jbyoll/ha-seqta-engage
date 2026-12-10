@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SEQTA Engage",
+        "description": "Sign in with your parent login for SEQTA Engage (the parent site, not SEQTA Learn or Teach). Each child on the login becomes a device.",
+        "data": {
+          "url": "School's SEQTA Engage address",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "url": "The address you open to see SEQTA Engage, e.g. engage.myschool.edu.au. Only the site name is used.",
+          "password": "Stored in Home Assistant and sent only to your school's SEQTA site."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to SEQTA Engage again",
+        "description": "SEQTA refused the saved password for {username}. Enter the current password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "That does not look like a web address.",
+      "cannot_connect": "Could not reach SEQTA Engage at that address. Check the address and that the site is up.",
+      "invalid_auth": "SEQTA refused that username and password.",
+      "password_login_disabled": "This school only allows single sign-on (e.g. Microsoft or Google) for SEQTA Engage, which this integration cannot use.",
+      "no_children": "Signed in, but SEQTA listed no children for this login."
+    },
+    "abort": {
+      "already_configured": "This login is already set up.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SEQTA Engage options",
+        "data": {
+          "days_ahead": "Read the timetable this far ahead",
+          "scan_interval": "Check SEQTA every",
+          "sport_keywords": "Classes that need the sports uniform",
+          "sport_uniform": "Wording for a sport day",
+          "normal_uniform": "Wording for any other school day",
+          "daily_summary": "Add an all-day summary to the calendar",
+          "period_times": "Period time fixes (optional)"
+        },
+        "data_description": {
+          "days_ahead": "SEQTA returns nothing for terms the school has not published yet, so a long window is harmless.",
+          "sport_keywords": "Comma-separated. Whole words only, so PE does not match Performing Arts. Leave empty to turn the uniform check off.",
+          "daily_summary": "One all-day entry per school day, e.g. \"Sports uniform - Day A: Maths, English, PE\".",
+          "period_times": "Only needed if SEQTA shows wrong times for some periods. One per line: Period name = start-end, e.g. Period 1 (J) = 08:55-09:45. The period name is shown as an attribute of the class sensors."
+        }
+      }
+    },
+    "error": {
+      "bad_period_times": "Could not read a line. Use: Period name = 08:55-09:45 (the end must be after the start)."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "school_day": {
+        "name": "School day"
+      }
+    },
+    "calendar": {
+      "timetable": {
+        "name": "Timetable"
+      }
+    },
+    "sensor": {
+      "uniform": {
+        "name": "Uniform"
+      },
+      "cycle_day": {
+        "name": "Cycle day"
+      },
+      "current_class": {
+        "name": "Current class"
+      },
+      "next_class": {
+        "name": "Next class"
+      },
+      "classes_today": {
+        "name": "Classes today"
+      },
+      "next_school_day": {
+        "name": "Next school day"
+      },
+      "assignments_due": {
+        "name": "Assignments due"
+      },
+      "last_update": {
+        "name": "Last update"
+      }
+    }
+  }
+}

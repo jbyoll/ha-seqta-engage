@@ -1,0 +1,40 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "school_day": {
+        "default": "mdi:school"
+      }
+    },
+    "calendar": {
+      "timetable": {
+        "default": "mdi:calendar-account"
+      }
+    },
+    "sensor": {
+      "uniform": {
+        "default": "mdi:tshirt-crew"
+      },
+      "cycle_day": {
+        "default": "mdi:calendar-today"
+      },
+      "current_class": {
+        "default": "mdi:human-male-board"
+      },
+      "next_class": {
+        "default": "mdi:arrow-right-circle"
+      },
+      "classes_today": {
+        "default": "mdi:format-list-numbered"
+      },
+      "next_school_day": {
+        "default": "mdi:calendar-arrow-right"
+      },
+      "assignments_due": {
+        "default": "mdi:clipboard-text-clock"
+      },
+      "last_update": {
+        "default": "mdi:cloud-check"
+      }
+    }
+  }
+}
