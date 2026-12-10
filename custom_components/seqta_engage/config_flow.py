@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -32,6 +33,7 @@ from .const import (
     CONF_NORMAL_UNIFORM,
     CONF_ONEDRIVE_ENTRY,
     CONF_PERIOD_TIMES,
+    CONF_REPORTS_DIR,
     CONF_REPORTS_FOLDER,
     CONF_SCAN_INTERVAL,
     CONF_SPORT_KEYWORDS,
@@ -60,6 +62,24 @@ async def _try_login(hass: HomeAssistant, url: str, username: str, password: str
     except (SeqtaError, KeyError, TypeError):
         return "cannot_connect"
     return None if children else "no_children"
+
+
+async def _check_reports_dir(hass: HomeAssistant, path: str) -> str | None:
+    """Return an error key if HA may not or cannot write to ``path``."""
+    if not os.path.isabs(path) or not hass.config.is_allowed_path(path):
+        return "reports_dir_not_allowed"
+    if await hass.async_add_executor_job(os.path.isdir, path):
+        return None
+    # A new subfolder of a folder that exists (say "reports" inside a NAS
+    # share) is created now, while the share is known to be there. It is
+    # never created later: a missing folder then means the NAS is offline.
+    if not await hass.async_add_executor_job(os.path.isdir, os.path.dirname(path)):
+        return "reports_dir_missing"
+    try:
+        await hass.async_add_executor_job(os.mkdir, path)
+    except OSError:
+        return "reports_dir_not_allowed"
+    return None
 
 
 def _whole_number(low: int, high: int, unit: str) -> vol.All:
@@ -177,11 +197,18 @@ class SeqtaOptionsFlow(OptionsFlow):
             user_input.setdefault(CONF_SPORT_KEYWORDS, "")
             # Same for a cleared OneDrive account: None turns the copy off.
             user_input.setdefault(CONF_ONEDRIVE_ENTRY, None)
+            # ...and a cleared folder: "" turns the folder copy off.
+            folder = user_input.setdefault(CONF_REPORTS_DIR, "").strip()
+            folder = folder.rstrip("/") or folder
+            user_input[CONF_REPORTS_DIR] = folder
             try:
                 parse_period_times(user_input[CONF_PERIOD_TIMES])
             except ValueError:
                 errors[CONF_PERIOD_TIMES] = "bad_period_times"
-            else:
+            if folder and (err := await _check_reports_dir(self.hass, folder)):
+                errors[CONF_REPORTS_DIR] = err
+            # With errors, fall through and show the form again.
+            if not errors:
                 return self.async_create_entry(data=user_input)
 
         current = user_input or {**DEFAULT_OPTIONS, **self.config_entry.options}
@@ -213,6 +240,12 @@ class SeqtaOptionsFlow(OptionsFlow):
                 ): selector.TextSelector(
                     selector.TextSelectorConfig(multiline=True)
                 ),
+                # Optional copy of report PDFs to a folder, e.g. a NAS share
+                # mounted under /media. Left empty = off.
+                vol.Optional(
+                    CONF_REPORTS_DIR,
+                    description={"suggested_value": current[CONF_REPORTS_DIR]},
+                ): str,
                 # Optional copy of report PDFs through HA's OneDrive
                 # integration. Left empty = off.
                 vol.Optional(

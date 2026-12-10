@@ -171,6 +171,24 @@ class Reports(unittest.TestCase):
         self.assertEqual(report.filename, "Term 3_4_ Interim.pdf")
 
 
+class Ledger(unittest.TestCase):
+    def test_old_onedrive_only_entries_move_under_onedrive(self):
+        old = {"u1": {"path": "Apps/Home Assistant/School Reports/Sam/a.pdf", "at": "t"}}
+        self.assertEqual(model.upgrade_ledger(old), {
+            "u1": {"onedrive": {"path": "Apps/Home Assistant/School Reports/Sam/a.pdf", "at": "t"}},
+        })
+
+    def test_current_shape_is_kept(self):
+        now = {"u1": {"folder": {"path": "/media/r/a.pdf", "at": "t"},
+                      "onedrive": {"path": "Apps/x/a.pdf", "at": "t"}}}
+        self.assertEqual(model.upgrade_ledger(now), now)
+
+    def test_nothing_saved_or_rubbish_gives_an_empty_ledger(self):
+        self.assertEqual(model.upgrade_ledger(None), {})
+        self.assertEqual(model.upgrade_ledger(["x"]), {})
+        self.assertEqual(model.upgrade_ledger({"u1": "bad", "u2": {"folder": "bad"}}), {"u2": {}})
+
+
 class Names(unittest.TestCase):
     def test_first_name_unless_shared(self):
         names = model.display_names([(1, "Sam Lee"), (2, "Kim Lee"), (3, "Sam Wong")])

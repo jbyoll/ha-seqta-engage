@@ -28,6 +28,10 @@ PARTIAL_MIN_SHARE = 0.6
 # term cannot trip the check.
 PARTIAL_MIN_DAYS = 5
 
+# Names of the places a report PDF can be copied to (keys in the ledger).
+FOLDER = "folder"
+ONEDRIVE = "onedrive"
+
 # One line of the "period times" option: "Period 1 (J) = 08:55-09:45".
 _PERIOD_LINE = re.compile(r"(.+?)\s*=\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -321,6 +325,30 @@ def parse_reports(rows: list[dict]) -> list[Report]:
         key=lambda r: r.published.timestamp() if r.published else 0,
         reverse=True,
     )
+
+
+def upgrade_ledger(raw: object) -> dict[str, dict[str, dict[str, str]]]:
+    """Return the report ledger as {uuid: {destination: {"path", "at"}}}.
+
+    Version 0.2 only copied to OneDrive and stored {uuid: {"path", "at"}}.
+    Those entries are moved under "onedrive", so nothing is uploaded twice.
+    Anything unreadable is dropped (that report is simply copied again).
+    """
+    ledger: dict[str, dict[str, dict[str, str]]] = {}
+    if not isinstance(raw, dict):
+        return ledger
+    for uuid, entry in raw.items():
+        if not isinstance(entry, dict):
+            continue
+        if "path" in entry:  # the 0.2 shape
+            ledger[uuid] = {ONEDRIVE: {"path": entry["path"], "at": entry.get("at", "")}}
+        else:
+            ledger[uuid] = {
+                place: where
+                for place, where in entry.items()
+                if isinstance(where, dict) and "path" in where
+            }
+    return ledger
 
 
 def display_names(listed: list[tuple[int, str]]) -> dict[int, str]:

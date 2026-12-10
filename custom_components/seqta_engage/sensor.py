@@ -108,7 +108,7 @@ def _assignment_attrs(coord: SeqtaCoordinator, child: Child, now: datetime) -> d
 
 
 def _report_attrs(coord: SeqtaCoordinator, child: Child, now: datetime) -> dict[str, Any]:
-    """Details of the newest report, and where its OneDrive copy is."""
+    """Details of the newest report, and where its copies are."""
     if not child.reports:
         return {}
     newest = child.reports[0]
@@ -117,13 +117,13 @@ def _report_attrs(coord: SeqtaCoordinator, child: Child, now: datetime) -> dict[
         "year_level": newest.year_level,
         "reports": [r.title for r in child.reports],
     }
-    if coord.archiver:
-        # None until the copy has finished.
-        attrs["onedrive_path"] = coord.archiver.onedrive_path(newest)
-        attrs["copied_to_onedrive"] = sum(
-            1 for r in child.reports if r.uuid in coord.archiver.done
-        )
-        attrs["onedrive_error"] = coord.archiver.last_error
+    archiver = coord.archiver
+    # One group of attributes per destination that is switched on.
+    for place in archiver.destinations if archiver else ():
+        # None until the copy of the newest report has finished.
+        attrs[f"{place}_path"] = archiver.path(newest, place)
+        attrs[f"copied_to_{place}"] = archiver.count(child, place)
+        attrs[f"{place}_error"] = archiver.errors[place]
     return attrs
 
 

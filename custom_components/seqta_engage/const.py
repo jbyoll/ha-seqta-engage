@@ -16,6 +16,7 @@ CONF_DAILY_SUMMARY = "daily_summary"    # all-day calendar event per school day
 CONF_PERIOD_TIMES = "period_times"      # fixes for wrong period times
 CONF_ONEDRIVE_ENTRY = "onedrive_entry"  # OneDrive account for report PDFs
 CONF_REPORTS_FOLDER = "reports_folder"  # folder for them inside OneDrive
+CONF_REPORTS_DIR = "reports_dir"        # folder (e.g. a NAS share) for report PDFs
 
 DEFAULT_OPTIONS: dict[str, Any] = {
     # Schools publish a term or semester at a time; SEQTA returns nothing for
@@ -30,6 +31,8 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     # No OneDrive account by default: reports are listed but not copied.
     CONF_ONEDRIVE_ENTRY: None,
     CONF_REPORTS_FOLDER: "School Reports",
+    # No folder by default either. Example: /media/school_reports
+    CONF_REPORTS_DIR: "",
 }
 
 # Past days kept in the calendar, so last week is still visible.

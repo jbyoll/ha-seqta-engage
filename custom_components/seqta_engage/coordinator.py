@@ -20,6 +20,7 @@ from .const import (
     CONF_NORMAL_UNIFORM,
     CONF_ONEDRIVE_ENTRY,
     CONF_PERIOD_TIMES,
+    CONF_REPORTS_DIR,
     CONF_REPORTS_FOLDER,
     CONF_SCAN_INTERVAL,
     CONF_SPORT_KEYWORDS,
@@ -80,11 +81,16 @@ class SeqtaCoordinator(DataUpdateCoordinator[dict[int, Child]]):
         self.last_success: datetime | None = None
         # How many partial-looking replies in a row, per child.
         self._suspect: dict[int, int] = {}
-        # Optional copy of report PDFs to OneDrive (None when not set up).
+        # Optional copies of report PDFs to a folder and/or OneDrive (None
+        # when neither is set up).
         self.archiver: ReportArchiver | None = None
-        if onedrive_entry := options[CONF_ONEDRIVE_ENTRY]:
+        if options[CONF_ONEDRIVE_ENTRY] or options[CONF_REPORTS_DIR]:
             self.archiver = ReportArchiver(
-                hass, self, onedrive_entry, options[CONF_REPORTS_FOLDER]
+                hass,
+                self,
+                options[CONF_ONEDRIVE_ENTRY],
+                options[CONF_REPORTS_FOLDER],
+                options[CONF_REPORTS_DIR],
             )
 
     def uniform(self, day: SchoolDay) -> str:
