@@ -48,7 +48,9 @@
           "period_times": "Period time fixes (optional)",
           "onedrive_entry": "Copy school reports to OneDrive (optional)",
           "reports_folder": "OneDrive folder for reports",
-          "reports_dir": "Save school reports to a folder (optional)"
+          "reports_dir": "Save school reports to a folder (optional)",
+          "feedback_dir": "Save assignment feedback to a folder (optional)",
+          "feedback_folder": "OneDrive folder for assignment feedback (optional)"
         },
         "data_description": {
           "days_ahead": "SEQTA returns nothing for terms the school has not published yet, so a long window is harmless.",
@@ -57,7 +59,9 @@
           "period_times": "Only needed if SEQTA shows wrong times for some periods. One per line: Period name = start-end, e.g. Period 1 (J) = 08:55-09:45. The period name is shown as an attribute of the class sensors.",
           "onedrive_entry": "Pick your OneDrive account. Set it up first under Settings > Devices & services > Add integration > OneDrive. Leave empty to turn this off. Each report PDF is uploaded once and nothing is kept on Home Assistant.",
           "reports_folder": "Reports appear in OneDrive under Apps/Home Assistant, in this folder, with a subfolder for each child.",
-          "reports_dir": "A folder Home Assistant can write to, e.g. /media/school_reports or /media/school_reports/reports. For a NAS, add the share first under Settings > System > Storage with usage Media. A new subfolder of an existing folder is created for you. Each child gets a subfolder. Leave empty to turn this off."
+          "reports_dir": "A folder Home Assistant can write to, e.g. /media/school_reports or /media/school_reports/reports. For a NAS, add the share first under Settings > System > Storage with usage Media. A new subfolder of an existing folder is created for you. Each child gets a subfolder. Leave empty to turn this off.",
+          "feedback_dir": "One small web page per marked assignment with the teacher's comment, saved by year, week and child, e.g. /media/school_reports/assignments. Leave empty to turn this off.",
+          "feedback_folder": "Needs the OneDrive account above. Files appear under Apps/Home Assistant in this folder, e.g. School Assignments. Leave empty to turn this off."
         }
       }
     },
@@ -105,6 +109,9 @@
       },
       "latest_report": {
         "name": "Latest report"
+      },
+      "latest_feedback": {
+        "name": "Latest feedback"
       }
     }
   }

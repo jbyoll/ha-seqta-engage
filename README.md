@@ -27,6 +27,7 @@ Each child on your parent login becomes a device with:
 | `sensor.<child>_next_school_day` | Date of the next school day, with its uniform, cycle day and classes. |
 | `sensor.<child>_assignments_due` | Number of upcoming assignments; the list is in the attributes. |
 | `sensor.<child>_latest_report` | Title of the newest school report, e.g. "2026 Semester 2". Changes when the school publishes one. Can copy every report PDF to a folder (such as a NAS) and to OneDrive (see below). |
+| `sensor.<child>_latest_feedback` | Title of the newest marked assignment with teacher feedback. Filled in only when saving assignment feedback is switched on (see below). |
 | `binary_sensor.<child>_school_day` | On when there are classes today. Off on weekends, holidays and pupil-free days. |
 | `sensor.<child>_last_update` | When SEQTA last answered (diagnostic). |
 
@@ -63,6 +64,8 @@ A sibling who appears in SEQTA later is picked up automatically.
 | Save school reports to a folder | off | A folder under `/media`, such as a NAS share. See below. |
 | Copy school reports to OneDrive | off | Pick your OneDrive account. See below. |
 | OneDrive folder for reports | School Reports | |
+| Save assignment feedback to a folder | off | See below. |
+| OneDrive folder for assignment feedback | off | Needs the OneDrive account. See below. |
 
 ### When SEQTA shows the wrong times
 
@@ -96,6 +99,22 @@ at the next check.
 The `latest_report` sensor's attributes show, for each destination, the path
 of the newest report, how many reports have been copied, and the last error
 if any.
+
+### Saving assignment feedback
+
+When a teacher releases feedback on a marked assignment, the integration can
+save it as a small web page: the title, subject, due date and the teacher's
+written comment. The file opens in any browser and prints cleanly. Files are
+sorted by the due date's year and week, then by child:
+
+```
+assignments/2026/Week 42/Sam/English - Persuasive writing.html
+```
+
+Give a folder, a OneDrive folder, or both under Configure. Everything SEQTA
+still lists is saved on the first pass, which makes a few hundred small
+requests in the background; after that only the two newest terms are checked.
+SEQTA's own grades, rubrics and attached task sheets are not saved yet.
 
 ## Example: morning announcement
 

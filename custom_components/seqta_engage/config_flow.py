@@ -30,6 +30,8 @@ from .api import (
 from .const import (
     CONF_DAILY_SUMMARY,
     CONF_DAYS_AHEAD,
+    CONF_FEEDBACK_DIR,
+    CONF_FEEDBACK_FOLDER,
     CONF_NORMAL_UNIFORM,
     CONF_ONEDRIVE_ENTRY,
     CONF_PERIOD_TIMES,
@@ -201,12 +203,21 @@ class SeqtaOptionsFlow(OptionsFlow):
             folder = user_input.setdefault(CONF_REPORTS_DIR, "").strip()
             folder = folder.rstrip("/") or folder
             user_input[CONF_REPORTS_DIR] = folder
+            # The same two fields again for assignment feedback.
+            feedback = user_input.setdefault(CONF_FEEDBACK_DIR, "").strip()
+            feedback = feedback.rstrip("/") or feedback
+            user_input[CONF_FEEDBACK_DIR] = feedback
+            user_input[CONF_FEEDBACK_FOLDER] = user_input.setdefault(
+                CONF_FEEDBACK_FOLDER, ""
+            ).strip()
             try:
                 parse_period_times(user_input[CONF_PERIOD_TIMES])
             except ValueError:
                 errors[CONF_PERIOD_TIMES] = "bad_period_times"
             if folder and (err := await _check_reports_dir(self.hass, folder)):
                 errors[CONF_REPORTS_DIR] = err
+            if feedback and (err := await _check_reports_dir(self.hass, feedback)):
+                errors[CONF_FEEDBACK_DIR] = err
             # With errors, fall through and show the form again.
             if not errors:
                 return self.async_create_entry(data=user_input)
@@ -256,6 +267,16 @@ class SeqtaOptionsFlow(OptionsFlow):
                 ),
                 vol.Required(
                     CONF_REPORTS_FOLDER, default=current[CONF_REPORTS_FOLDER]
+                ): str,
+                # Assignment feedback: a folder, and/or a OneDrive folder
+                # (which needs the OneDrive account above). Empty = off.
+                vol.Optional(
+                    CONF_FEEDBACK_DIR,
+                    description={"suggested_value": current[CONF_FEEDBACK_DIR]},
+                ): str,
+                vol.Optional(
+                    CONF_FEEDBACK_FOLDER,
+                    description={"suggested_value": current[CONF_FEEDBACK_FOLDER]},
                 ): str,
             }
         )

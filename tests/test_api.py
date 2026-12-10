@@ -72,7 +72,13 @@ class FakeSeqta:
             self.expire_once = False
             self.signed_in = False
             return FakeReply(200, {"status": "401"})
-        if path == "load/reports":
+        if path == "load/subjects":
+            payload = [{"name": "Sam Lee", "terms": []}]
+        elif path == "assessment/list/past":
+            payload = {"feedback": [{"id": 5, "metaclassID": json["metaclass"]}], "pending": None}
+        elif path == "assessment/get":
+            payload = {"engagement": {"feedbackComment": "Well done"}}
+        elif path == "load/reports":
             payload = [{"uuid": "abc-123", "types": "Semester 2"}]
         elif path == "load/timetable" and json.get("list"):
             payload = [{"id": 11, "name": " Sam Lee "}, {"id": 12, "name": "Kim Lee"}]
@@ -159,6 +165,17 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         self.site.file_bytes = b"<html>report not found</html>"
         with self.assertRaises(api.SeqtaError):
             await self.client.report_pdf("abc-123")
+
+    async def test_assessment_calls_send_the_ids_seqta_needs(self):
+        self.assertEqual((await self.client.subjects(11))[0]["name"], "Sam Lee")
+        past = await self.client.past_assessments(11, 7, 70)
+        self.assertEqual(past["feedback"][0], {"id": 5, "metaclassID": 70})
+        self.assertEqual(self.site.calls[-1],
+                         ("assessment/list/past", {"programme": 7, "metaclass": 70, "student": 11}))
+        detail = await self.client.assessment(11, 5, 70)
+        self.assertEqual(detail["engagement"]["feedbackComment"], "Well done")
+        self.assertEqual(self.site.calls[-1],
+                         ("assessment/get", {"assessment": 5, "student": 11, "metaclass": 70}))
 
     async def test_errors_never_carry_the_password(self):
         self.site.password = "changed"

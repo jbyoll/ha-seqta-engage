@@ -171,6 +171,83 @@ class Reports(unittest.TestCase):
         self.assertEqual(report.filename, "Term 3_4_ Interim.pdf")
 
 
+class FeedbackTests(unittest.TestCase):
+    GROUPS = (
+        {"name": "Sam  Lee", "terms": [
+            {"code": "2026S2", "subjects": [{"programme": 1, "metaclass": 10}, {"programme": 2, "metaclass": 20}]},
+            {"code": "2026S1", "subjects": [{"programme": 3, "metaclass": 30}, {"title": "no numbers"}]},
+        ]},
+        {"name": "Kim Lee", "terms": [{"code": "2026S2", "subjects": [{"programme": 9, "metaclass": 90}]}]},
+    )
+
+    def item(self, uid=1, title="Persuasive writing", subject="English", due=date(2026, 10, 12)):
+        return model.Feedback(uid=uid, metaclass=10, title=title, subject=subject, due=due)
+
+    def test_subject_pairs_match_the_child_by_name_newest_term_first(self):
+        groups = list(self.GROUPS)
+        self.assertEqual(model.subject_pairs(groups, "sam lee", 1), [[(1, 10), (2, 20)], [(3, 30)]])
+        self.assertEqual(model.subject_pairs(groups, "Kim Lee", 0), [[(9, 90)]])
+
+    def test_subject_pairs_fall_back_to_position_then_nothing(self):
+        groups = list(self.GROUPS)
+        self.assertEqual(model.subject_pairs(groups, "Someone Else", 1), [[(9, 90)]])
+        self.assertEqual(model.subject_pairs(groups, "Someone Else", 5), [])
+        self.assertEqual(model.subject_pairs([], "Sam Lee", 0), [])
+
+    def test_parse_feedback_keeps_released_items_only(self):
+        found = model.parse_feedback({
+            "feedback": [
+                {"id": 5, "metaclassID": 10, "title": " Essay ", "subject": "English", "due": "2026-10-12"},
+                {"id": 6, "metaclassID": 10, "title": None, "code": "MAT6", "due": None},
+                {"title": "no id"},
+            ],
+            "pending": [{"id": 7, "metaclassID": 10, "title": "Not marked yet"}],
+            "tasks": None,
+        })
+        self.assertEqual([(f.uid, f.title, f.subject, f.due) for f in found], [
+            (5, "Essay", "English", date(2026, 10, 12)),
+            (6, "Assessment", "MAT6", None),
+        ])
+        self.assertEqual(model.parse_feedback({"feedback": None}), [])
+
+    def test_folders_use_the_iso_week_and_year(self):
+        self.assertEqual(self.item().folders, ("2026", "Week 42"))
+        # 1 January 2027 is a Friday in ISO week 53 of 2026.
+        self.assertEqual(self.item(due=date(2027, 1, 1)).folders, ("2026", "Week 53"))
+        self.assertEqual(self.item(due=None).folders, ("Undated",))
+
+    def test_file_names_are_safe_and_repeats_are_numbered(self):
+        items = [
+            self.item(uid=3, title="Quiz: fractions?"),
+            self.item(uid=1, title="Spelling test"),
+            self.item(uid=2, title="Spelling test"),          # same week, same name
+            self.item(uid=4, title="Spelling test", due=date(2026, 3, 2)),  # other week
+            self.item(uid=5, title="Art folio", subject=""),
+        ]
+        self.assertEqual(model.feedback_filenames(items), {
+            1: "English - Spelling test.html",
+            2: "English - Spelling test (2).html",
+            3: "English - Quiz_ fractions.html",
+            4: "English - Spelling test.html",
+            5: "Art folio.html",
+        })
+
+    def test_page_shows_the_comment_and_escapes_everything(self):
+        detail = {"engagement": {"feedbackComment": "<p>Great &amp; clear.</p><script>alert(1)</script><br>Next: <b>paragraphs</b>"}}
+        page = model.feedback_html("Sam", self.item(title="Essay <1>"), detail)
+        self.assertIn("<h1>Essay &lt;1&gt;</h1>", page)
+        self.assertIn("Sam · English · Due Monday 12 October 2026", page)
+        self.assertIn("Great &amp; clear.\nalert(1)\nNext: paragraphs", page)
+        self.assertNotIn("<script>", page)
+        self.assertNotIn("<h2>Task</h2>", page)
+
+    def test_page_without_a_comment_or_with_a_task_description(self):
+        page = model.feedback_html("Sam", self.item(due=None), {"engagement": None, "description": "Write 300 words"})
+        self.assertIn("No written comment.", page)
+        self.assertIn("No due date", page)
+        self.assertIn("<h2>Task</h2>\n<p>Write 300 words</p>", page)
+
+
 class Ledger(unittest.TestCase):
     def test_old_onedrive_only_entries_move_under_onedrive(self):
         old = {"u1": {"path": "Apps/Home Assistant/School Reports/Sam/a.pdf", "at": "t"}}

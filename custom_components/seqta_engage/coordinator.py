@@ -17,6 +17,8 @@ from .api import SeqtaAuthError, SeqtaClient, SeqtaError
 from .const import (
     CONF_DAILY_SUMMARY,
     CONF_DAYS_AHEAD,
+    CONF_FEEDBACK_DIR,
+    CONF_FEEDBACK_FOLDER,
     CONF_NORMAL_UNIFORM,
     CONF_ONEDRIVE_ENTRY,
     CONF_PERIOD_TIMES,
@@ -84,14 +86,17 @@ class SeqtaCoordinator(DataUpdateCoordinator[dict[int, Child]]):
         # Optional copies of report PDFs to a folder and/or OneDrive (None
         # when neither is set up).
         self.archiver: ReportArchiver | None = None
-        if options[CONF_ONEDRIVE_ENTRY] or options[CONF_REPORTS_DIR]:
-            self.archiver = ReportArchiver(
-                hass,
-                self,
-                options[CONF_ONEDRIVE_ENTRY],
-                options[CONF_REPORTS_FOLDER],
-                options[CONF_REPORTS_DIR],
-            )
+        archiver = ReportArchiver(
+            hass,
+            self,
+            options[CONF_ONEDRIVE_ENTRY],
+            options[CONF_REPORTS_FOLDER],
+            options[CONF_REPORTS_DIR],
+            options[CONF_FEEDBACK_FOLDER],
+            options[CONF_FEEDBACK_DIR],
+        )
+        if archiver.enabled:
+            self.archiver = archiver
 
     def uniform(self, day: SchoolDay) -> str:
         """The uniform wording for one school day."""
@@ -118,7 +123,7 @@ class SeqtaCoordinator(DataUpdateCoordinator[dict[int, Child]]):
             if not listed:
                 raise UpdateFailed("SEQTA listed no children for this login")
             names = display_names(listed)
-            for child_id, _full_name in listed:
+            for child_id, full_name in listed:
                 old = previous.get(child_id)
                 items, cycles = await self.client.timetable(child_id, first, last)
                 days = build_days(items, cycles, self._period_times, self._sport)
@@ -164,6 +169,7 @@ class SeqtaCoordinator(DataUpdateCoordinator[dict[int, Child]]):
                 result[child_id] = Child(
                     id=child_id,
                     name=names[child_id],
+                    full_name=full_name,
                     days=days,
                     assignments=assignments,
                     reports=reports,

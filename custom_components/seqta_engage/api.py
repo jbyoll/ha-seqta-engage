@@ -168,6 +168,40 @@ class SeqtaClient:
             raise SeqtaError("SEQTA sent an unexpected assessment list")
         return payload
 
+    async def subjects(self, child_id: int) -> list[dict]:
+        """Return the subject lists SEQTA holds, one group per student.
+
+        Each group has the student's name and a list of terms; each term lists
+        subjects with the "programme" and "metaclass" numbers the assessment
+        calls need.
+        """
+        payload = await self._call("load/subjects", {"student": child_id})
+        if not isinstance(payload, list):
+            raise SeqtaError("SEQTA sent an unexpected subject list")
+        return payload
+
+    async def past_assessments(
+        self, child_id: int, programme: int, metaclass: int
+    ) -> dict:
+        """Return one subject's past assessments (marked, pending, and so on)."""
+        payload = await self._call(
+            "assessment/list/past",
+            {"programme": programme, "metaclass": metaclass, "student": child_id},
+        )
+        if not isinstance(payload, dict):
+            raise SeqtaError("SEQTA sent an unexpected assessment list")
+        return payload
+
+    async def assessment(self, child_id: int, assessment_id: int, metaclass: int) -> dict:
+        """Return one assessment in full, including the teacher's comment."""
+        payload = await self._call(
+            "assessment/get",
+            {"assessment": assessment_id, "student": child_id, "metaclass": metaclass},
+        )
+        if not isinstance(payload, dict):
+            raise SeqtaError("SEQTA sent an unexpected assessment")
+        return payload
+
     async def reports(self, child_id: int) -> list[dict]:
         """Return the child's published school reports (details, not files)."""
         payload = await self._call("load/reports", {"student": child_id})

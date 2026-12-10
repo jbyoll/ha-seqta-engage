@@ -17,6 +17,8 @@ CONF_PERIOD_TIMES = "period_times"      # fixes for wrong period times
 CONF_ONEDRIVE_ENTRY = "onedrive_entry"  # OneDrive account for report PDFs
 CONF_REPORTS_FOLDER = "reports_folder"  # folder for them inside OneDrive
 CONF_REPORTS_DIR = "reports_dir"        # folder (e.g. a NAS share) for report PDFs
+CONF_FEEDBACK_DIR = "feedback_dir"      # folder for assignment feedback files
+CONF_FEEDBACK_FOLDER = "feedback_folder"  # OneDrive folder for them ("" = off)
 
 DEFAULT_OPTIONS: dict[str, Any] = {
     # Schools publish a term or semester at a time; SEQTA returns nothing for
@@ -33,6 +35,9 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     CONF_REPORTS_FOLDER: "School Reports",
     # No folder by default either. Example: /media/school_reports
     CONF_REPORTS_DIR: "",
+    # Assignment feedback is not saved anywhere by default.
+    CONF_FEEDBACK_DIR: "",
+    CONF_FEEDBACK_FOLDER: "",
 }
 
 # Past days kept in the calendar, so last week is still visible.

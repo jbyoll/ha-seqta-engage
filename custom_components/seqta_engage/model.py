@@ -6,6 +6,7 @@ with plain Python (see tests/test_model.py).
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
@@ -115,12 +116,36 @@ class Report:
         return _UNSAFE_NAME.sub("_", name).strip(" ._") + ".pdf"
 
 
+@dataclass(frozen=True)
+class Feedback:
+    """One marked assessment whose teacher feedback has been released."""
+
+    uid: int  # SEQTA's id for the assessment
+    metaclass: int  # needed to ask SEQTA for the full item
+    title: str
+    subject: str
+    due: date | None
+
+    @property
+    def folders(self) -> tuple[str, ...]:
+        """Folders by due date: ('2026', 'Week 42'), or ('Undated',).
+
+        ISO weeks are used, so the year is the ISO year: a due date of
+        1 January can fall in week 53 of the year before.
+        """
+        if self.due is None:
+            return ("Undated",)
+        year, week, _ = self.due.isocalendar()
+        return (str(year), f"Week {week:02d}")
+
+
 @dataclass
 class Child:
     """One student and their published timetable."""
 
     id: int
     name: str  # name shown in Home Assistant (first name when unique)
+    full_name: str = ""  # as SEQTA lists the student, for matching subjects
     days: dict[date, SchoolDay] = field(default_factory=dict)
     assignments: list[Assignment] = field(default_factory=list)
     reports: list[Report] = field(default_factory=list)  # newest first
@@ -325,6 +350,120 @@ def parse_reports(rows: list[dict]) -> list[Report]:
         key=lambda r: r.published.timestamp() if r.published else 0,
         reverse=True,
     )
+
+
+# ---- Assessment feedback -----------------------------------------------------
+def subject_pairs(groups: list[dict], full_name: str, position: int) -> list[list[tuple[int, int]]]:
+    """Return the child's (programme, metaclass) pairs, one list per term,
+    newest term first.
+
+    SEQTA answers with a group for every student on the login. The right one
+    is found by name; failing that, by position when the counts allow it.
+    """
+    wanted = " ".join(full_name.lower().split())
+    group = next(
+        (g for g in groups if " ".join(str(g.get("name") or "").lower().split()) == wanted),
+        None,
+    )
+    # No name match: fall back to the same position in the list. A wrong
+    # guess is harmless, because SEQTA returns nothing for another student's
+    # subjects.
+    if group is None and 0 <= position < len(groups):
+        group = groups[position]
+    if group is None:
+        return []
+    terms: list[list[tuple[int, int]]] = []
+    for term in group.get("terms") or []:
+        pairs = [
+            (s["programme"], s["metaclass"])
+            for s in term.get("subjects") or []
+            if "programme" in s and "metaclass" in s
+        ]
+        terms.append(pairs)
+    return terms
+
+
+def parse_feedback(payload: dict) -> list[Feedback]:
+    """Read the released-feedback items out of one subject's past list."""
+    found: list[Feedback] = []
+    for row in payload.get("feedback") or []:
+        if "id" not in row or "metaclassID" not in row:
+            continue
+        due = str(row.get("due") or "")[:10]
+        found.append(
+            Feedback(
+                uid=row["id"],
+                metaclass=row["metaclassID"],
+                title=(row.get("title") or "Assessment").strip(),
+                subject=(row.get("subject") or row.get("code") or "").strip(),
+                due=date.fromisoformat(due) if _ISO_DATE.fullmatch(due) else None,
+            )
+        )
+    return found
+
+
+def feedback_filenames(items: list[Feedback]) -> dict[int, str]:
+    """Pick a file name for each item: 'English - Persuasive writing.html'.
+
+    Two items that would share a folder and a name get ' (2)', ' (3)' and so
+    on, in id order, so the names stay the same from one run to the next.
+    """
+    names: dict[int, str] = {}
+    used: dict[tuple, int] = {}
+    for item in sorted(items, key=lambda i: i.uid):
+        base = f"{item.subject} - {item.title}" if item.subject else item.title
+        base = _UNSAFE_NAME.sub("_", base).strip(" ._")[:120] or "Assessment"
+        key = (item.folders, base.lower())
+        used[key] = used.get(key, 0) + 1
+        suffix = f" ({used[key]})" if used[key] > 1 else ""
+        names[item.uid] = f"{base}{suffix}.html"
+    return names
+
+
+# Plain, print-friendly look for the saved feedback pages.
+_PAGE_STYLE = (
+    "<style>body{font-family:sans-serif;max-width:42em;margin:2em auto;padding:0 1em;"
+    "line-height:1.5}h1{margin-bottom:0}.meta{color:#555;margin-top:.3em}"
+    "h2{margin-top:1.5em;font-size:1.1em}p{white-space:pre-wrap}</style>"
+)
+
+
+def _plain(text: object) -> str:
+    """Teacher comments can arrive as HTML: reduce them to plain text."""
+    text = str(text or "")
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    lines = [" ".join(line.split()) for line in html.unescape(text).splitlines()]
+    return "\n".join(line for line in lines if line)
+
+
+def feedback_html(child_name: str, item: Feedback, detail: dict) -> str:
+    """One self-contained web page for a marked assessment.
+
+    Everything from SEQTA is escaped, so nothing in a comment can run as
+    script when the file is opened.
+    """
+    comment = _plain((detail.get("engagement") or {}).get("feedbackComment"))
+    description = _plain(detail.get("description"))
+    due = f"{item.due:%A %d %B %Y}" if item.due else "No due date"
+    esc = html.escape
+    parts = [
+        "<!DOCTYPE html>",
+        '<html lang="en"><head><meta charset="utf-8">',
+        f"<title>{esc(item.title)}</title>",
+        _PAGE_STYLE,
+        "</head><body>",
+        f"<h1>{esc(item.title)}</h1>",
+        f'<p class="meta">{esc(child_name)} · {esc(item.subject or "No subject")} · Due {esc(due)}</p>',
+    ]
+    if description:
+        parts += ["<h2>Task</h2>", f"<p>{esc(description)}</p>"]
+    parts += [
+        "<h2>Teacher feedback</h2>",
+        f"<p>{esc(comment) if comment else 'No written comment.'}</p>",
+        "</body></html>",
+    ]
+    return "\n".join(parts) + "\n"
 
 
 def upgrade_ledger(raw: object) -> dict[str, dict[str, dict[str, str]]]:

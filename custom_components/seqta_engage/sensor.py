@@ -20,6 +20,7 @@ from . import SeqtaConfigEntry
 from .coordinator import SeqtaCoordinator
 from .entity import SeqtaEntity, add_for_each_child, local_now
 from .model import Child, Lesson, lesson_at, next_lesson, next_school_day
+from .reports import FEEDBACK, REPORT, feedback_key
 
 
 def _lesson_attrs(lesson: Lesson | None) -> dict[str, Any]:
@@ -119,11 +120,36 @@ def _report_attrs(coord: SeqtaCoordinator, child: Child, now: datetime) -> dict[
     }
     archiver = coord.archiver
     # One group of attributes per destination that is switched on.
-    for place in archiver.destinations if archiver else ():
+    for place in archiver.destinations(REPORT) if archiver else ():
         # None until the copy of the newest report has finished.
-        attrs[f"{place}_path"] = archiver.path(newest, place)
-        attrs[f"copied_to_{place}"] = archiver.count(child, place)
-        attrs[f"{place}_error"] = archiver.errors[place]
+        attrs[f"{place}_path"] = archiver.path(newest.uuid, place)
+        attrs[f"copied_to_{place}"] = archiver.report_count(child, place)
+        attrs[f"{place}_error"] = archiver.errors[(REPORT, place)]
+    return attrs
+
+
+def _latest_feedback(coord: SeqtaCoordinator, child: Child, now: datetime) -> str | None:
+    """Title of the newest marked assessment; unknown when saving is off."""
+    items = coord.archiver.feedback_items(child) if coord.archiver else []
+    return items[0].title if items else None
+
+
+def _feedback_attrs(coord: SeqtaCoordinator, child: Child, now: datetime) -> dict[str, Any]:
+    """Details of the newest feedback, and where the copies are."""
+    archiver = coord.archiver
+    items = archiver.feedback_items(child) if archiver else []
+    if not items:
+        return {}
+    newest = items[0]
+    attrs: dict[str, Any] = {
+        "subject": newest.subject,
+        "due": newest.due.isoformat() if newest.due else None,
+        "items": len(items),
+    }
+    for place in archiver.destinations(FEEDBACK):
+        attrs[f"{place}_path"] = archiver.path(feedback_key(child, newest), place)
+        attrs[f"copied_to_{place}"] = archiver.feedback_count(child, place)
+        attrs[f"{place}_error"] = archiver.errors[(FEEDBACK, place)]
     return attrs
 
 
@@ -184,6 +210,13 @@ SENSORS: tuple[SeqtaSensorDescription, ...] = (
             child.reports[0].title if child.reports else None
         ),
         attrs=_report_attrs,
+    ),
+    SeqtaSensorDescription(
+        key="latest_feedback",
+        # Title of the newest assessment with teacher feedback. Only filled
+        # in when saving assignment feedback is switched on.
+        value=_latest_feedback,
+        attrs=_feedback_attrs,
     ),
     SeqtaSensorDescription(
         key="last_update",

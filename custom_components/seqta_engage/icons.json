@@ -37,6 +37,9 @@
       },
       "latest_report": {
         "default": "mdi:file-certificate"
+      },
+      "latest_feedback": {
+        "default": "mdi:comment-check"
       }
     }
   }
