@@ -55,7 +55,7 @@
           "daily_summary": "One all-day entry per school day, e.g. \"Sports uniform - Day A: Maths, English, PE\".",
           "period_times": "Only needed if SEQTA shows wrong times for some periods. One per line: Period name = start-end, e.g. Period 1 (J) = 08:55-09:45. The period name is shown as an attribute of the class sensors.",
           "onedrive_entry": "Pick your OneDrive account. Set it up first under Settings > Devices & services > Add integration > OneDrive. Leave empty to turn this off. Each report PDF is uploaded once and nothing is kept on Home Assistant.",
-          "reports_folder": "Reports appear in OneDrive under Apps/Home Assistant/<this folder>/<child>."
+          "reports_folder": "Reports appear in OneDrive under Apps/Home Assistant, in this folder, with a subfolder for each child."
         }
       }
     },
