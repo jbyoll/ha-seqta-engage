@@ -403,13 +403,16 @@ class ReportArchiver:
         if not await self.hass.async_add_executor_job(os.path.isdir, base):
             raise HomeAssistantError(f"the folder {base} is not there (NAS offline?)")
         path = os.path.join(base, *job.folders, job.filename)
-        if not self.hass.config.is_allowed_path(path):
+        # is_allowed_path touches the disk: worker thread, not the event loop.
+        if not await self.hass.async_add_executor_job(
+            self.hass.config.is_allowed_path, path
+        ):
             raise HomeAssistantError(f"Home Assistant may not write to {base}")
         await self.hass.async_add_executor_job(_write, path, data)
         return path
 
     # --- OneDrive -----------------------------------------------------------
-    def _temp_path(self, job: Job) -> str:
+    async def _async_temp_path(self, job: Job) -> str:
         """A path the OneDrive action is allowed to read from."""
         media = self.hass.config.media_dirs.get("local") or next(
             iter(self.hass.config.media_dirs.values()), None
@@ -420,13 +423,16 @@ class ReportArchiver:
             )
         # The child's id keeps two children's same-named files apart.
         path = os.path.join(media, TEMP_FOLDER, str(job.child.id), job.filename)
-        if not self.hass.config.is_allowed_path(path):
+        # is_allowed_path touches the disk: worker thread, not the event loop.
+        if not await self.hass.async_add_executor_job(
+            self.hass.config.is_allowed_path, path
+        ):
             raise HomeAssistantError(f"Home Assistant may not read files in {media}")
         return path
 
     async def _upload(self, job: Job, data: bytes) -> str:
         """Upload one file to OneDrive. Returns its OneDrive path."""
-        path = self._temp_path(job)
+        path = await self._async_temp_path(job)
         destination = "/".join((self.bases[job.kind][ONEDRIVE], *job.folders))
         await self.hass.async_add_executor_job(_write, path, data)
         try:

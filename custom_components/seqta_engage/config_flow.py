@@ -68,7 +68,11 @@ async def _try_login(hass: HomeAssistant, url: str, username: str, password: str
 
 async def _check_reports_dir(hass: HomeAssistant, path: str) -> str | None:
     """Return an error key if HA may not or cannot write to ``path``."""
-    if not os.path.isabs(path) or not hass.config.is_allowed_path(path):
+    if not os.path.isabs(path):
+        return "reports_dir_not_allowed"
+    # is_allowed_path resolves the path on disk, so it runs in a worker
+    # thread: a slow or hung NAS mount must not stall the event loop.
+    if not await hass.async_add_executor_job(hass.config.is_allowed_path, path):
         return "reports_dir_not_allowed"
     if await hass.async_add_executor_job(os.path.isdir, path):
         return None

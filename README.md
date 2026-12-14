@@ -46,8 +46,9 @@ A sibling who appears in SEQTA later is picked up automatically.
 
 ## Install
 
-1. In HACS (or the Marketplace), add `https://github.com/jbyoll/ha-seqta-engage`
-   as a custom repository of type **Integration**, then download it.
+1. In HACS (or the Marketplace), search for **SEQTA Engage** and download it.
+   (If it is not listed yet, add `https://github.com/jbyoll/ha-seqta-engage` as
+   a custom repository of type **Integration** first.)
 2. Restart Home Assistant.
 3. **Settings > Devices & services > Add integration > SEQTA Engage.**
 4. Enter the address you use to open SEQTA Engage (for example
