@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceNotFound
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -395,12 +396,54 @@ class ReportArchiver:
         self.coordinator.async_update_listeners()
 
     # --- folder (NAS share) -------------------------------------------------
+    @property
+    def folder_issue_id(self) -> str:
+        """Repairs issue shown while a chosen folder is missing."""
+        return f"folder_missing_{self.coordinator.entry.entry_id}"
+
+    async def async_check_folders(self, _now: Any = None) -> bool:
+        """Are the chosen folders there? Show or clear the Repairs warning.
+
+        Runs at setup, every few minutes and before each save. A missing
+        folder usually means the NAS share is not mounted (after a restore
+        or a NAS outage). Files are never written to Home Assistant's own
+        disk instead, so the warning tells the user why nothing is copied.
+        isdir touches the disk, so it runs in a worker thread.
+        """
+        # Reports and feedback may share a folder: check each one once.
+        folders = sorted(
+            {places[FOLDER] for places in self.bases.values() if FOLDER in places}
+        )
+        missing = [
+            folder
+            for folder in folders
+            if not await self.hass.async_add_executor_job(os.path.isdir, folder)
+        ]
+        if missing:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self.folder_issue_id,
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="folder_missing",
+                translation_placeholders={
+                    "account": self.coordinator.entry.title,
+                    "folders": ", ".join(missing),
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, self.folder_issue_id)
+        return not missing
+
     async def _save(self, job: Job, data: bytes) -> str:
         """Write one file into the chosen folder. Returns its path."""
         base = self.bases[job.kind][FOLDER]
         # Checked on every save: a NAS share that is not mounted must fail
         # here, not quietly fill Home Assistant's own disk instead.
         if not await self.hass.async_add_executor_job(os.path.isdir, base):
+            await self.async_check_folders()  # raise the Repairs warning now
             raise HomeAssistantError(f"the folder {base} is not there (NAS offline?)")
         path = os.path.join(base, *job.folders, job.filename)
         # is_allowed_path touches the disk: worker thread, not the event loop.

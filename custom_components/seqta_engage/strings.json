@@ -114,5 +114,11 @@
         "name": "Latest feedback"
       }
     }
+  },
+  "issues": {
+    "folder_missing": {
+      "title": "SEQTA Engage {account}: NAS folder is missing",
+      "description": "The folder `{folders}` is not there, so reports and feedback cannot be saved to it. This usually means the network storage is not connected, for example after Home Assistant was restored or moved, or while the NAS is offline.\n\nGo to **Settings > System > Storage** and check that the network storage is added (usage: Media) and connected. Nothing is written to Home Assistant's own disk in the meantime, and missed files are copied once the folder is back. This warning clears by itself within a few minutes."
+    }
   }
 }

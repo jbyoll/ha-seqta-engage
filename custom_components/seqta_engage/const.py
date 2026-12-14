@@ -46,3 +46,6 @@ PAST_DAYS = 7
 # A reply that looks partial (see model.looks_partial) is ignored this many
 # times in a row. After that it is believed: the timetable really changed.
 PARTIAL_ACCEPT_AFTER = 3
+
+# How often to check the chosen NAS folders are still there (Repairs warning).
+FOLDER_CHECK_MINUTES = 10

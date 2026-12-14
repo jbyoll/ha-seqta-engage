@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import (
+    async_track_time_change,
+    async_track_time_interval,
+)
 
-from .const import DOMAIN
+from .const import DOMAIN, FOLDER_CHECK_MINUTES
 from .coordinator import SeqtaCoordinator
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.CALENDAR, Platform.SENSOR]
@@ -29,6 +35,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> boo
     coordinator = SeqtaCoordinator(hass, entry, session)
     if coordinator.archiver:
         await coordinator.archiver.async_load()  # "already copied" ledger
+        # Warn in Repairs if a chosen NAS folder is missing (not mounted), now
+        # and every few minutes; the warning clears itself once it is back.
+        await coordinator.archiver.async_check_folders()
+        entry.async_on_unload(
+            async_track_time_interval(
+                hass,
+                coordinator.archiver.async_check_folders,
+                timedelta(minutes=FOLDER_CHECK_MINUTES),
+                name="seqta_engage folder check",
+            )
+        )
     # Raises "not ready" (retried later) or starts the re-login flow.
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -48,7 +65,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> boo
 
 async def async_unload_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> bool:
     """Remove the entities."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded and entry.runtime_data.archiver:
+        # A warning about folders no longer in use would never clear.
+        ir.async_delete_issue(
+            hass, DOMAIN, entry.runtime_data.archiver.folder_issue_id
+        )
+    return unloaded
 
 
 async def _async_reload(hass: HomeAssistant, entry: SeqtaConfigEntry) -> None:
