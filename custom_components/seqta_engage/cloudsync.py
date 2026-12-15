@@ -117,12 +117,18 @@ class ICloudSync:
     async def _run(self) -> None:
         async with self._lock:
             for target in self._targets:
-                await self._sync(target)
+                try:
+                    await self._sync(target)
+                except Exception:
+                    # A background task's error is otherwise never shown.
+                    _LOGGER.exception("iCloud sync for %s stopped", target.name)
 
     async def _sync(self, target: Target) -> None:
         source = target.events()
         if source is None:
+            _LOGGER.debug("iCloud sync for %s: nothing to send yet", target.name)
             return
+        _LOGGER.debug("iCloud sync for %s: %s events", target.name, len(source.events))
         wanted = render(source.events, source.uid_suffix, source.alarm_minutes)
         tags = tuple(sorted(w.tag for w in wanted))
         if self._done.get(target.key) == tags:

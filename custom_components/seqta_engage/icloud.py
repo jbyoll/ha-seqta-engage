@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -25,6 +26,8 @@ from typing import Any
 from urllib.parse import urljoin
 
 import aiohttp
+
+_LOGGER = logging.getLogger(__name__)
 
 try:
     from .ics import event_document
@@ -157,7 +160,15 @@ class ICloudCalendar:
                         raise ICloudAuthError("iCloud refused the login")
                     if resp.status in (429, 503) and attempt < 4:
                         wait = resp.headers.get("Retry-After", "5")
-                        await asyncio.sleep(min(int(wait) if wait.isdigit() else 5, 60))
+                        seconds = min(int(wait) if wait.isdigit() else 5, 60)
+                        # Logged, so a slow sync is never a silent one.
+                        _LOGGER.warning(
+                            "iCloud is busy (%s to %s); trying again in %s s",
+                            resp.status,
+                            method,
+                            seconds,
+                        )
+                        await asyncio.sleep(seconds)
                         continue
                     if resp.status >= 400:
                         raise ICloudError(f"iCloud answered {resp.status} to {method}")
