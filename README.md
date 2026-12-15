@@ -71,6 +71,7 @@ A sibling who appears in SEQTA later is picked up automatically.
 | OneDrive folder for reports | School Reports | |
 | Save assignment feedback to a folder | off | See below. |
 | OneDrive folder for assignment feedback | off | Needs the OneDrive account. See below. |
+| Calendar link for Apple, Outlook or Google | off | A private link per child to subscribe to. See below. |
 
 ### When SEQTA shows the wrong times
 
@@ -121,6 +122,38 @@ still lists is saved on the first pass, which makes a few hundred small
 requests in the background; after that only the two newest terms are checked.
 SEQTA's own grades, rubrics and attached task sheets are not saved yet.
 
+### Timetable in Apple, Outlook or Google Calendar
+
+Turn on **Calendar link for Apple, Outlook or Google** under Configure. The
+next page shows a private link for each child (it is shown again each time
+you open Configure). Subscribe to it:
+
+- **iPhone or iPad:** Settings > Apps > Calendar > Calendar Accounts > Add
+  Account > Other > Add Subscribed Calendar, with **iCloud** as the account.
+  On a Mac: File > New Calendar Subscription.
+- **A child's Apple Watch:** subscribe in the child's own iCloud calendar
+  (on their iPad, or on icloud.com signed in as them). iCloud fetches the feed
+  and sends it to the watch, which needs no iPhone or home Wi-Fi for this.
+- **Outlook:** Add calendar > Subscribe from web.
+- **Google Calendar (web):** Other calendars > + > From URL.
+
+The feed holds the same events as the Home Assistant calendar: classes,
+the day summary and due dates, from 60 days back to the end of what SEQTA
+has published.
+
+Things to know:
+
+- **Home Assistant must be reachable from the internet.** Apple, Outlook and
+  Google fetch the link from their own servers, so it needs Home Assistant
+  Cloud remote access or an external URL (Settings > System > Network).
+  Without one, the links only work on your home network, and Configure says so.
+- **The link is the password.** Calendar apps cannot sign in, so anyone with
+  a link can read that child's timetable (subjects, rooms, teachers). If a link
+  leaks, tick **Replace the links** in Configure; the old links stop working.
+  Turning the option off stops them too.
+- **Updates are not instant.** Apple re-reads the feed about every hour;
+  Outlook and Google take several hours, sometimes a day.
+
 ## Example: morning announcement
 
 ```yaml
@@ -148,7 +181,8 @@ automation:
 ## Good to know
 
 - **Privacy.** Your password is stored in Home Assistant and sent only to your
-  school's SEQTA site, over HTTPS. No other service is contacted.
+  school's SEQTA site, over HTTPS. No other service is contacted. The calendar
+  link, when turned on, lets anyone who has it read that child's timetable.
 - **SEQTA has no official parent API.** This uses the same calls as the Engage
   web page, so a SEQTA update can break it.
 - **Outages.** If SEQTA is down, the entities keep showing the last timetable;
@@ -161,7 +195,7 @@ automation:
 
 ## Development
 
-`api.py` and `model.py` do not import Home Assistant, so the tests need only
+`api.py`, `model.py` and `ics.py` do not import Home Assistant, so the tests need only
 Python and aiohttp:
 
 ```

@@ -19,6 +19,9 @@ CONF_REPORTS_FOLDER = "reports_folder"  # folder for them inside OneDrive
 CONF_REPORTS_DIR = "reports_dir"        # folder (e.g. a NAS share) for report PDFs
 CONF_FEEDBACK_DIR = "feedback_dir"      # folder for assignment feedback files
 CONF_FEEDBACK_FOLDER = "feedback_folder"  # OneDrive folder for them ("" = off)
+CONF_CALENDAR_FEED = "calendar_feed"    # private .ics link per child (feed.py)
+CONF_FEED_TOKEN = "feed_token"          # its random key; not a form field
+CONF_NEW_LINK = "new_link"              # form-only tick box: replace the key
 
 DEFAULT_OPTIONS: dict[str, Any] = {
     # Schools publish a term or semester at a time; SEQTA returns nothing for
@@ -38,6 +41,8 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     # Assignment feedback is not saved anywhere by default.
     CONF_FEEDBACK_DIR: "",
     CONF_FEEDBACK_FOLDER: "",
+    # The calendar feed is off until turned on: it carries rooms and names.
+    CONF_CALENDAR_FEED: False,
 }
 
 # Past days kept in the calendar, so last week is still visible.

@@ -1,0 +1,107 @@
+"""Write calendar events as an iCalendar (.ics) file for a calendar feed.
+
+Apple Calendar, Outlook and Google Calendar can all subscribe to a web
+address that returns one of these files, and re-read it every so often.
+
+Plain Python with no Home Assistant imports, so the tests can load it on
+their own. Events only need ``start``, ``end``, ``summary``, ``description``,
+``location`` and ``uid`` attributes, which Home Assistant's CalendarEvent has.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from datetime import UTC, date, datetime
+from typing import Any
+
+# How often calendar apps are asked to re-read the feed. Apple follows this;
+# Outlook and Google pick their own pace (hours) whatever it says.
+REFRESH = "PT1H"
+
+
+def _escape(text: str) -> str:
+    """Escape a text value: backslash, semicolon, comma and line breaks."""
+    return (
+        text.replace("\\", "\\\\")
+        .replace(";", "\\;")
+        .replace(",", "\\,")
+        .replace("\r\n", "\\n")
+        .replace("\n", "\\n")
+    )
+
+
+def _fold(line: str) -> str:
+    """Split a long line into 75-byte pieces, as iCalendar requires.
+
+    Each extra piece starts with a space. A multi-byte character (an
+    accent, an emoji) is never cut in half.
+    """
+    out: list[str] = []
+    piece = ""
+    size = 0
+    limit = 75
+    for char in line:
+        width = len(char.encode("utf-8"))
+        if size + width > limit:
+            out.append(piece)
+            piece = " "  # continuation lines start with one space
+            size = 1
+            limit = 75
+        piece += char
+        size += width
+    out.append(piece)
+    return "\r\n".join(out)
+
+
+def _when(name: str, value: date | datetime) -> str:
+    """DTSTART/DTEND: a date for all-day events, else a UTC time."""
+    if isinstance(value, datetime):
+        # UTC ("Z") needs no time-zone block, and every calendar app shows it
+        # in the viewer's own time zone.
+        if value.tzinfo is None:
+            raise ValueError("timed events need a time zone")
+        return f"{name}:{value.astimezone(UTC):%Y%m%dT%H%M%SZ}"
+    return f"{name};VALUE=DATE:{value:%Y%m%d}"
+
+
+def build_calendar(
+    name: str,
+    events: Iterable[Any],
+    uid_suffix: str,
+    now: datetime | None = None,
+) -> str:
+    """The whole .ics file for ``events``, titled ``name``.
+
+    ``uid_suffix`` makes each event's id unique across calendars (say
+    "entry-child.seqta_engage"): Google mixes up events from two subscribed
+    calendars that share an id.
+    """
+    stamp = f"{(now or datetime.now(UTC)).astimezone(UTC):%Y%m%dT%H%M%SZ}"
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Home Assistant custom integration//calendar feed//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        f"X-WR-CALNAME:{_escape(name)}",
+        f"REFRESH-INTERVAL;VALUE=DURATION:{REFRESH}",
+        f"X-PUBLISHED-TTL:{REFRESH}",
+    ]
+    for event in events:
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{_escape(f'{event.uid}@{uid_suffix}')}",
+            f"DTSTAMP:{stamp}",
+            _when("DTSTART", event.start),
+            _when("DTEND", event.end),
+            f"SUMMARY:{_escape(event.summary)}",
+        ]
+        if event.location:
+            lines.append(f"LOCATION:{_escape(event.location)}")
+        if event.description:
+            lines.append(f"DESCRIPTION:{_escape(event.description)}")
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    # Lines end in CRLF, the last one too.
+    return "".join(_fold(line) + "\r\n" for line in lines)
+

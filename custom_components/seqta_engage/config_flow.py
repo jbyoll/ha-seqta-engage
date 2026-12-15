@@ -28,10 +28,13 @@ from .api import (
     normalise_url,
 )
 from .const import (
+    CONF_CALENDAR_FEED,
     CONF_DAILY_SUMMARY,
     CONF_DAYS_AHEAD,
     CONF_FEEDBACK_DIR,
+    CONF_FEED_TOKEN,
     CONF_FEEDBACK_FOLDER,
+    CONF_NEW_LINK,
     CONF_NORMAL_UNIFORM,
     CONF_ONEDRIVE_ENTRY,
     CONF_PERIOD_TIMES,
@@ -43,6 +46,7 @@ from .const import (
     DEFAULT_OPTIONS,
     DOMAIN,
 )
+from .feed import base_url, feed_links, new_token
 from .model import parse_period_times
 
 _PASSWORD = selector.TextSelector(
@@ -192,6 +196,9 @@ class SeqtaConfigFlow(ConfigFlow, domain=DOMAIN):
 class SeqtaOptionsFlow(OptionsFlow):
     """Change how far ahead to read, uniform wording and period-time fixes."""
 
+    def __init__(self) -> None:
+        self._options: dict[str, Any] = {}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -224,7 +231,15 @@ class SeqtaOptionsFlow(OptionsFlow):
                 errors[CONF_FEEDBACK_DIR] = err
             # With errors, fall through and show the form again.
             if not errors:
-                return self.async_create_entry(data=user_input)
+                self._options = user_input
+                if not user_input[CONF_CALENDAR_FEED]:
+                    # Off: the key is dropped, so old links stop working.
+                    return self.async_create_entry(data=user_input)
+                # On: keep the current key (links stay the same), or make one.
+                user_input[CONF_FEED_TOKEN] = (
+                    self.config_entry.options.get(CONF_FEED_TOKEN) or new_token()
+                )
+                return await self.async_step_feed()
 
         current = user_input or {**DEFAULT_OPTIONS, **self.config_entry.options}
         schema = vol.Schema(
@@ -282,6 +297,44 @@ class SeqtaOptionsFlow(OptionsFlow):
                     CONF_FEEDBACK_FOLDER,
                     description={"suggested_value": current[CONF_FEEDBACK_FOLDER]},
                 ): str,
+                # A private calendar link per child for Apple, Outlook or
+                # Google (feed.py). The links are shown on the next page.
+                vol.Required(
+                    CONF_CALENDAR_FEED, default=current[CONF_CALENDAR_FEED]
+                ): bool,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+
+    async def async_step_feed(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show each child's calendar link; optionally replace them all."""
+        if user_input is not None:
+            if not user_input.get(CONF_NEW_LINK):
+                return self.async_create_entry(data=self._options)
+            # New key: every link changes and the old ones stop working.
+            self._options[CONF_FEED_TOKEN] = new_token()
+
+        # Children as last read from SEQTA (none if the entry is not loaded).
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        children = {
+            cid: child.name
+            for cid, child in ((coordinator.data or {}) if coordinator else {}).items()
+        }
+        links = feed_links(self.hass, self._options[CONF_FEED_TOKEN], children)
+        _, from_anywhere = base_url(self.hass)
+        return self.async_show_form(
+            step_id="feed",
+            data_schema=vol.Schema({vol.Optional(CONF_NEW_LINK, default=False): bool}),
+            description_placeholders={
+                "links": "\n".join(f"- **{name}**: `{url}`" for name, url in links.items())
+                or "No children yet: the links appear here once SEQTA has been read.",
+                "warning": ""
+                if from_anywhere
+                else "**These links only work on your home network.** Apple, "
+                "Outlook and Google fetch the feed from the internet, so turn on "
+                "Home Assistant Cloud remote access or set an external URL under "
+                "Settings > System > Network first.",
+            },
+        )
