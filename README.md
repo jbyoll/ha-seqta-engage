@@ -72,6 +72,7 @@ A sibling who appears in SEQTA later is picked up automatically.
 | Save assignment feedback to a folder | off | See below. |
 | OneDrive folder for assignment feedback | off | Needs the OneDrive account. See below. |
 | Calendar link for Apple, Outlook or Google | off | A private link per child to subscribe to. See below. |
+| Write the timetable into each child's iCloud calendar | off | For a child with no iPad or Mac. Asks for each child's Apple Account. See below. |
 
 ### When SEQTA shows the wrong times
 
@@ -131,9 +132,10 @@ you open Configure). Subscribe to it:
 - **iPhone or iPad:** Settings > Apps > Calendar > Calendar Accounts > Add
   Account > Other > Add Subscribed Calendar, with **iCloud** as the account.
   On a Mac: File > New Calendar Subscription.
-- **A child's Apple Watch:** subscribe in the child's own iCloud calendar
-  (on their iPad, or on icloud.com signed in as them). iCloud fetches the feed
-  and sends it to the watch, which needs no iPhone or home Wi-Fi for this.
+- **A child's Apple Watch:** subscribe on a device signed in to the child's
+  own Apple Account (their iPad), with iCloud as the account. iCloud fetches
+  the feed and sends it to the watch. No such device? Use the iCloud option
+  below instead.
 - **Outlook:** Add calendar > Subscribe from web.
 - **Google Calendar (web):** Other calendars > + > From URL.
 
@@ -153,6 +155,36 @@ Things to know:
   Turning the option off stops them too.
 - **Updates are not instant.** Apple re-reads the feed about every hour;
   Outlook and Google take several hours, sometimes a day.
+
+### Timetable straight into a child's iCloud (no iPad needed)
+
+Subscribing needs a device signed in to the child's Apple Account. If there
+is none (only an Apple Watch, or the iPad is broken), Home Assistant can write
+the timetable into the child's iCloud itself. iCloud then sends it to their
+iPhone and Apple Watch within minutes, and alerts work.
+
+1. Sign in as the child at [account.apple.com](https://account.apple.com),
+   open **Sign-In and Security > App-Specific Passwords** and make one called
+   Home Assistant. Child accounts can make them; it needs the account's
+   two-factor sign-in.
+2. Under **Configure**, tick **Write the timetable into each child's iCloud
+   calendar**. Home Assistant then asks, child by child, for the Apple Account
+   email, that password, and a calendar name (default **Timetable**). Leave the
+   email empty to skip a child. The login is checked before it is saved.
+
+Things to know:
+
+- **What it can reach.** An app-specific password opens the child's whole
+  iCloud account, not just Calendar. It is kept in Home Assistant only, never
+  logged, and can be revoked at account.apple.com at any time. Changing the
+  Apple Account password revokes it too; Home Assistant then shows a Repairs
+  warning until a new one is entered.
+- **Only its own events.** Each event Home Assistant writes carries a marker.
+  Events typed into that calendar by hand are never changed or removed.
+- **Updates** follow each SEQTA check (every 6 hours by default); only events
+  that changed are sent.
+- **Using another sync tool already?** Pick a different calendar name, or turn
+  the other one off, or every class shows twice.
 
 ## Example: morning announcement
 
@@ -181,8 +213,9 @@ automation:
 ## Good to know
 
 - **Privacy.** Your password is stored in Home Assistant and sent only to your
-  school's SEQTA site, over HTTPS. No other service is contacted. The calendar
-  link, when turned on, lets anyone who has it read that child's timetable.
+  school's SEQTA site, over HTTPS. No other service is contacted, except
+  Apple's iCloud when the iCloud option is on. The calendar link, when turned
+  on, lets anyone who has it read that child's timetable.
 - **SEQTA has no official parent API.** This uses the same calls as the Engage
   web page, so a SEQTA update can break it.
 - **Outages.** If SEQTA is down, the entities keep showing the last timetable;

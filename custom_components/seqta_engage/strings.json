@@ -38,6 +38,7 @@
     "step": {
       "init": {
         "title": "SEQTA Engage options",
+        "description": "{links}",
         "data": {
           "days_ahead": "Read the timetable this far ahead",
           "scan_interval": "Check SEQTA every",
@@ -51,7 +52,8 @@
           "reports_dir": "Save school reports to a folder (optional)",
           "feedback_dir": "Save assignment feedback to a folder (optional)",
           "feedback_folder": "OneDrive folder for assignment feedback (optional)",
-          "calendar_feed": "Calendar link for Apple, Outlook or Google"
+          "calendar_feed": "Calendar link for Apple, Outlook or Google",
+          "icloud_sync": "Write the timetable into each child's iCloud calendar"
         },
         "data_description": {
           "days_ahead": "SEQTA returns nothing for terms the school has not published yet, so a long window is harmless.",
@@ -63,7 +65,20 @@
           "reports_dir": "A folder Home Assistant can write to, e.g. /media/school_reports or /media/school_reports/reports. For a NAS, add the share first under Settings > System > Storage with usage Media. A new subfolder of an existing folder is created for you. Each child gets a subfolder. Leave empty to turn this off.",
           "feedback_dir": "One small web page per marked assignment with the teacher's comment, saved by year, week and child, e.g. /media/school_reports/assignments. Leave empty to turn this off.",
           "feedback_folder": "Needs the OneDrive account above. Files appear under Apps/Home Assistant in this folder, e.g. School Assignments. Leave empty to turn this off.",
-          "calendar_feed": "Makes a private web address for each child's timetable that calendar apps can subscribe to, including a child's Apple Watch through their iCloud calendar. The links are shown on the next page. Turning this off stops the links working."
+          "calendar_feed": "Makes a private web address for each child's timetable that calendar apps can subscribe to. The links are shown on the next page, and at the top of this one once it is on. Turning this off stops the links working.",
+          "icloud_sync": "For a child with no iPad or Mac to subscribe on: Home Assistant signs in to their Apple Account with an app-specific password and keeps a calendar there up to date. It reaches their iPhone and Apple Watch within minutes, alerts included. Each child is asked for on the next pages."
+        }
+      },
+      "icloud": {
+        "title": "iCloud calendar for {child}",
+        "description": "Home Assistant keeps a calendar in {child}'s iCloud up to date. Leave the email empty to skip {child}.\n\nUse an **app-specific password**, not the normal one: sign in as {child} at account.apple.com > Sign-In and Security > App-Specific Passwords, and make one called Home Assistant. It looks like xxxx-xxxx-xxxx-xxxx. It gives access to {child}'s whole iCloud account, so it is kept only in Home Assistant, and it can be revoked there at any time.{saved}",
+        "data": {
+          "icloud_user": "Apple Account email",
+          "icloud_password": "App-specific password",
+          "icloud_calendar": "Calendar name"
+        },
+        "data_description": {
+          "icloud_calendar": "Made in iCloud if it is not there yet. Only events Home Assistant made are ever changed or removed; anything typed in by hand stays."
         }
       },
       "feed": {
@@ -80,7 +95,10 @@
     "error": {
       "bad_period_times": "Could not read a line. Use: Period name = 08:55-09:45 (the end must be after the start).",
       "reports_dir_missing": "That folder does not exist, and neither does the folder above it. Add the network storage first.",
-      "reports_dir_not_allowed": "Home Assistant may not write there. Use a folder under /media."
+      "reports_dir_not_allowed": "Home Assistant may not write there. Use a folder under /media.",
+      "icloud_auth": "Apple refused that email and password. Check the email, and use an app-specific password (not the normal one).",
+      "icloud_connect": "Could not reach iCloud. Try again in a minute.",
+      "icloud_password_needed": "Enter an app-specific password."
     }
   },
   "entity": {
@@ -131,6 +149,10 @@
     "folder_missing": {
       "title": "SEQTA Engage {account}: NAS folder is missing",
       "description": "The folder `{folders}` is not there, so reports and feedback cannot be saved to it. This usually means the network storage is not connected, for example after Home Assistant was restored or moved, or while the NAS is offline.\n\nGo to **Settings > System > Storage** and check that the network storage is added (usage: Media) and connected. Nothing is written to Home Assistant's own disk in the meantime, and missed files are copied once the folder is back. This warning clears by itself within a few minutes."
+    },
+    "icloud_login": {
+      "title": "iCloud refused the login for {name}",
+      "description": "Home Assistant could not sign in to {name}'s iCloud, so the **{calendar}** calendar there is not being updated. The app-specific password was probably revoked, or the Apple Account password was changed (which revokes them all).\n\nMake a new app-specific password at account.apple.com (Sign-In and Security > App-Specific Passwords) and enter it under **Settings > Devices & services > SEQTA Engage > Configure**. This warning clears itself after the next good sync."
     }
   }
 }

@@ -11,6 +11,7 @@ an optional ``geo`` (latitude, longitude) adds a map pin.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from typing import Any
@@ -71,6 +72,68 @@ def _when(name: str, value: date | datetime) -> str:
     return f"{name};VALUE=DATE:{value:%Y%m%d}"
 
 
+def _vevent(
+    event: Any, uid: str, stamp: str, alarm_minutes: int | None
+) -> list[str]:
+    """The VEVENT lines for one event (unfolded)."""
+    lines = [
+        "BEGIN:VEVENT",
+        f"UID:{_escape(uid)}",
+        f"DTSTAMP:{stamp}",
+        _when("DTSTART", event.start),
+        _when("DTEND", event.end),
+        f"SUMMARY:{_escape(event.summary)}",
+    ]
+    if event.location:
+        lines.append(f"LOCATION:{_escape(event.location)}")
+    # Optional (latitude, longitude): a pin on the map instead of a
+    # guess from the address. GEO is the standard; Apple reads its own.
+    if geo := getattr(event, "geo", None):
+        lat, lon = geo
+        title = (event.location or "").replace('"', "'")
+        lines += [
+            f"GEO:{lat};{lon}",
+            "X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-APPLE-RADIUS=100;"
+            f'X-TITLE="{title}":geo:{lat},{lon}',
+        ]
+    if event.description:
+        lines.append(f"DESCRIPTION:{_escape(event.description)}")
+    # A reminder before timed events. Apple drops alerts from subscribed
+    # calendars unless "Remove Alerts" is turned off for the subscription.
+    if alarm_minutes and isinstance(event.start, datetime):
+        lines += [
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            f"DESCRIPTION:{_escape(event.summary)}",
+            f"TRIGGER:-PT{alarm_minutes}M",
+            "END:VALARM",
+        ]
+    lines.append("END:VEVENT")
+    return lines
+
+
+def _header(name: str | None) -> list[str]:
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Home Assistant custom integration//calendar feed//EN",
+        "CALSCALE:GREGORIAN",
+    ]
+    if name is not None:
+        lines += [
+            "METHOD:PUBLISH",
+            f"X-WR-CALNAME:{_escape(name)}",
+            f"REFRESH-INTERVAL;VALUE=DURATION:{REFRESH}",
+            f"X-PUBLISHED-TTL:{REFRESH}",
+        ]
+    return lines
+
+
+def _join(lines: list[str]) -> str:
+    """Fold every line; lines end in CRLF, the last one too."""
+    return "".join(_fold(line) + "\r\n" for line in lines)
+
+
 def build_calendar(
     name: str,
     events: Iterable[Any],
@@ -86,51 +149,32 @@ def build_calendar(
     before each timed event (not all-day ones).
     """
     stamp = f"{(now or datetime.now(UTC)).astimezone(UTC):%Y%m%dT%H%M%SZ}"
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//Home Assistant custom integration//calendar feed//EN",
-        "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH",
-        f"X-WR-CALNAME:{_escape(name)}",
-        f"REFRESH-INTERVAL;VALUE=DURATION:{REFRESH}",
-        f"X-PUBLISHED-TTL:{REFRESH}",
-    ]
+    lines = _header(name)
     for event in events:
-        lines += [
-            "BEGIN:VEVENT",
-            f"UID:{_escape(f'{event.uid}@{uid_suffix}')}",
-            f"DTSTAMP:{stamp}",
-            _when("DTSTART", event.start),
-            _when("DTEND", event.end),
-            f"SUMMARY:{_escape(event.summary)}",
-        ]
-        if event.location:
-            lines.append(f"LOCATION:{_escape(event.location)}")
-        # Optional (latitude, longitude): a pin on the map instead of a
-        # guess from the address. GEO is the standard; Apple reads its own.
-        if geo := getattr(event, "geo", None):
-            lat, lon = geo
-            title = (event.location or "").replace('"', "'")
-            lines += [
-                f"GEO:{lat};{lon}",
-                "X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-APPLE-RADIUS=100;"
-                f'X-TITLE="{title}":geo:{lat},{lon}',
-            ]
-        if event.description:
-            lines.append(f"DESCRIPTION:{_escape(event.description)}")
-        # A reminder before timed events. Apple drops alerts from subscribed
-        # calendars unless "Remove Alerts" is turned off for the subscription.
-        if alarm_minutes and isinstance(event.start, datetime):
-            lines += [
-                "BEGIN:VALARM",
-                "ACTION:DISPLAY",
-                f"DESCRIPTION:{_escape(event.summary)}",
-                f"TRIGGER:-PT{alarm_minutes}M",
-                "END:VALARM",
-            ]
-        lines.append("END:VEVENT")
+        lines += _vevent(event, f"{event.uid}@{uid_suffix}", stamp, alarm_minutes)
     lines.append("END:VCALENDAR")
-    # Lines end in CRLF, the last one too.
-    return "".join(_fold(line) + "\r\n" for line in lines)
+    return _join(lines)
 
+
+def event_document(
+    event: Any,
+    uid_suffix: str,
+    alarm_minutes: int | None = None,
+    extra_tag: str | None = None,
+    now: datetime | None = None,
+) -> tuple[str, str]:
+    """(uid, .ics text) for one event on its own, as CalDAV stores them.
+
+    With ``extra_tag``, the event also carries ``extra_tag:<fingerprint>``:
+    a hash of everything but the time stamp, so a changed event is spotted
+    without reading it back in full.
+    """
+    uid = f"{event.uid}@{uid_suffix}"
+    stamp = f"{(now or datetime.now(UTC)).astimezone(UTC):%Y%m%dT%H%M%SZ}"
+    vevent = _vevent(event, uid, stamp, alarm_minutes)
+    if extra_tag:
+        digest = hashlib.sha1(
+            "\n".join(x for x in vevent if not x.startswith("DTSTAMP:")).encode()
+        ).hexdigest()[:16]
+        vevent.insert(-1, f"{extra_tag}:{digest}")
+    return uid, _join([*_header(None), *vevent, "END:VCALENDAR"])

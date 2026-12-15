@@ -16,8 +16,11 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, FOLDER_CHECK_MINUTES
+from .calendar import child_events
+from .cloudsync import CALENDAR, PASSWORD, USER, Events, ICloudSync, Target
+from .const import CONF_ICLOUD, DOMAIN, FOLDER_CHECK_MINUTES, PAST_DAYS
 from .coordinator import SeqtaCoordinator
 from .feed import CalendarFeedView
 
@@ -69,9 +72,50 @@ async def async_setup_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> boo
     if coordinator.archiver:
         entry.async_on_unload(coordinator.async_add_listener(coordinator.archiver.kick))
         coordinator.archiver.kick()
+    # Write each chosen child's timetable into their iCloud, now and after
+    # each refresh (only changed events are sent).
+    if targets := _icloud_targets(entry, coordinator):
+        sync = ICloudSync(hass, entry, DOMAIN, targets)
+        entry.async_on_unload(sync.clear_issues)
+        entry.async_on_unload(coordinator.async_add_listener(sync.kick))
+        sync.kick()
     # Options changes take effect via a reload.
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
+
+
+def _icloud_targets(entry: SeqtaConfigEntry, coordinator: SeqtaCoordinator) -> list[Target]:
+    """One iCloud target per child that has an Apple Account set in Configure."""
+    targets = []
+    for key, account in (entry.options.get(CONF_ICLOUD) or {}).items():
+        child_id = int(key)
+
+        def events(child_id: int = child_id) -> Events | None:
+            child = (coordinator.data or {}).get(child_id)
+            if child is None:
+                return None  # not listed by SEQTA (any more): leave iCloud alone
+            now = dt_util.now()
+            start = now - timedelta(days=PAST_DAYS)
+            end = now + timedelta(days=coordinator.days_ahead + 1)
+            return Events(
+                child_events(coordinator, child, start, end),
+                start,
+                end,
+                f"{entry.entry_id}-{child_id}.{DOMAIN}",
+            )
+
+        child = (coordinator.data or {}).get(child_id)
+        targets.append(
+            Target(
+                key=key,
+                name=child.name if child else key,
+                user=account[USER],
+                password=account[PASSWORD],
+                calendar=account[CALENDAR],
+                events=events,
+            )
+        )
+    return targets
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> bool:

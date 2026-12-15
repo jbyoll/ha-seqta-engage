@@ -22,6 +22,11 @@ CONF_FEEDBACK_FOLDER = "feedback_folder"  # OneDrive folder for them ("" = off)
 CONF_CALENDAR_FEED = "calendar_feed"    # private .ics link per child (feed.py)
 CONF_FEED_TOKEN = "feed_token"          # its random key; not a form field
 CONF_NEW_LINK = "new_link"              # form-only tick box: replace the key
+CONF_ICLOUD_SYNC = "icloud_sync"        # write timetables into iCloud calendars
+CONF_ICLOUD = "icloud"                  # {child id: {user, password, calendar}}
+CONF_ICLOUD_USER = "icloud_user"        # form-only fields on the iCloud page
+CONF_ICLOUD_PASSWORD = "icloud_password"
+CONF_ICLOUD_CALENDAR = "icloud_calendar"
 
 DEFAULT_OPTIONS: dict[str, Any] = {
     # Schools publish a term or semester at a time; SEQTA returns nothing for
@@ -43,7 +48,12 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     CONF_FEEDBACK_FOLDER: "",
     # The calendar feed is off until turned on: it carries rooms and names.
     CONF_CALENDAR_FEED: False,
+    CONF_ICLOUD_SYNC: False,
 }
+
+# Name of the calendar made in each child's iCloud. Not "School", which an
+# older sync script may already use.
+DEFAULT_ICLOUD_CALENDAR = "Timetable"
 
 # Past days kept in the calendar, so last week is still visible.
 PAST_DAYS = 7
