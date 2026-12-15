@@ -22,6 +22,7 @@ from .calendar import child_events
 from .cloudsync import CALENDAR, PASSWORD, USER, Events, ICloudSync, Target
 from .const import CONF_ICLOUD, DOMAIN, FOLDER_CHECK_MINUTES, PAST_DAYS
 from .coordinator import SeqtaCoordinator
+from .model import Child
 from .feed import CalendarFeedView
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.CALENDAR, Platform.SENSOR]
@@ -88,10 +89,9 @@ def _icloud_targets(entry: SeqtaConfigEntry, coordinator: SeqtaCoordinator) -> l
     """One iCloud target per child that has an Apple Account set in Configure."""
     targets = []
     for key, account in (entry.options.get(CONF_ICLOUD) or {}).items():
-        child_id = int(key)
 
-        def events(child_id: int = child_id) -> Events | None:
-            child = (coordinator.data or {}).get(child_id)
+        def events(key: str = key) -> Events | None:
+            child = _child(coordinator, key)
             if child is None:
                 return None  # not listed by SEQTA (any more): leave iCloud alone
             now = dt_util.now()
@@ -101,10 +101,10 @@ def _icloud_targets(entry: SeqtaConfigEntry, coordinator: SeqtaCoordinator) -> l
                 child_events(coordinator, child, start, end),
                 start,
                 end,
-                f"{entry.entry_id}-{child_id}.{DOMAIN}",
+                f"{entry.entry_id}-{key}.{DOMAIN}",
             )
 
-        child = (coordinator.data or {}).get(child_id)
+        child = _child(coordinator, key)
         targets.append(
             Target(
                 key=key,
@@ -116,6 +116,18 @@ def _icloud_targets(entry: SeqtaConfigEntry, coordinator: SeqtaCoordinator) -> l
             )
         )
     return targets
+
+
+def _child(coordinator: SeqtaCoordinator, key: str) -> Child | None:
+    """The child saved in options as ``key``.
+
+    Options keep the id as text; SEQTA may give it as text or as a number,
+    so the two are compared as text.
+    """
+    for child_id, child in (coordinator.data or {}).items():
+        if str(child_id) == key:
+            return child
+    return None
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SeqtaConfigEntry) -> bool:
