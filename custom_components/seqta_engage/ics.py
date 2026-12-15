@@ -5,7 +5,8 @@ address that returns one of these files, and re-read it every so often.
 
 Plain Python with no Home Assistant imports, so the tests can load it on
 their own. Events only need ``start``, ``end``, ``summary``, ``description``,
-``location`` and ``uid`` attributes, which Home Assistant's CalendarEvent has.
+``location`` and ``uid`` attributes, which Home Assistant's CalendarEvent has;
+an optional ``geo`` (latitude, longitude) adds a map pin.
 """
 
 from __future__ import annotations
@@ -75,12 +76,14 @@ def build_calendar(
     events: Iterable[Any],
     uid_suffix: str,
     now: datetime | None = None,
+    alarm_minutes: int | None = None,
 ) -> str:
     """The whole .ics file for ``events``, titled ``name``.
 
     ``uid_suffix`` makes each event's id unique across calendars (say
     "entry-child.seqta_engage"): Google mixes up events from two subscribed
-    calendars that share an id.
+    calendars that share an id. ``alarm_minutes`` adds a reminder that long
+    before each timed event (not all-day ones).
     """
     stamp = f"{(now or datetime.now(UTC)).astimezone(UTC):%Y%m%dT%H%M%SZ}"
     lines = [
@@ -104,8 +107,28 @@ def build_calendar(
         ]
         if event.location:
             lines.append(f"LOCATION:{_escape(event.location)}")
+        # Optional (latitude, longitude): a pin on the map instead of a
+        # guess from the address. GEO is the standard; Apple reads its own.
+        if geo := getattr(event, "geo", None):
+            lat, lon = geo
+            title = (event.location or "").replace('"', "'")
+            lines += [
+                f"GEO:{lat};{lon}",
+                "X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-APPLE-RADIUS=100;"
+                f'X-TITLE="{title}":geo:{lat},{lon}',
+            ]
         if event.description:
             lines.append(f"DESCRIPTION:{_escape(event.description)}")
+        # A reminder before timed events. Apple drops alerts from subscribed
+        # calendars unless "Remove Alerts" is turned off for the subscription.
+        if alarm_minutes and isinstance(event.start, datetime):
+            lines += [
+                "BEGIN:VALARM",
+                "ACTION:DISPLAY",
+                f"DESCRIPTION:{_escape(event.summary)}",
+                f"TRIGGER:-PT{alarm_minutes}M",
+                "END:VALARM",
+            ]
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     # Lines end in CRLF, the last one too.
