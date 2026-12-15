@@ -100,6 +100,20 @@ class BuildCalendar(unittest.TestCase):
         # Folding is undone exactly by the reader.
         self.assertIn(f"SUMMARY:{text}", unfold(out))
 
+    def test_folding_never_splits_an_escape(self):
+        text = "a," * 60  # every comma becomes "\,"
+        out = ics.build_calendar(
+            "x",
+            [event(start=date(2026, 12, 15), end=date(2026, 12, 16), summary=text)],
+            "s",
+            NOW,
+        )
+        for line in out.split("\r\n"):
+            # A piece never ends in the first half of an escape.
+            self.assertFalse(line.endswith("\\") and not line.endswith("\\\\"))
+            self.assertLessEqual(len(line.encode("utf-8")), 75)
+        self.assertIn("SUMMARY:" + "a\\," * 60, unfold(out))
+
     def test_timed_event_without_zone_is_refused(self):
         with self.assertRaises(ValueError):
             ics.build_calendar(

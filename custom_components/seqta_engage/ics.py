@@ -34,20 +34,26 @@ def _fold(line: str) -> str:
     """Split a long line into 75-byte pieces, as iCalendar requires.
 
     Each extra piece starts with a space. A multi-byte character (an
-    accent, an emoji) is never cut in half.
+    accent, an emoji) and an escape such as "\\," are never cut in half:
+    the standard allows it, but not every calendar app copes.
     """
+    # Split into units that must stay whole: "\x" escapes and single characters.
+    units: list[str] = []
+    i = 0
+    while i < len(line):
+        step = 2 if line[i] == "\\" and i + 1 < len(line) else 1
+        units.append(line[i : i + step])
+        i += step
     out: list[str] = []
     piece = ""
     size = 0
-    limit = 75
-    for char in line:
-        width = len(char.encode("utf-8"))
-        if size + width > limit:
+    for unit in units:
+        width = len(unit.encode("utf-8"))
+        if size + width > 75:
             out.append(piece)
             piece = " "  # continuation lines start with one space
             size = 1
-            limit = 75
-        piece += char
+        piece += unit
         size += width
     out.append(piece)
     return "\r\n".join(out)
