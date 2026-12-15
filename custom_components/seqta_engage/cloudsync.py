@@ -56,29 +56,29 @@ class Target:
     events: Callable[[], Events | None]
 
 
-_SESSION_KEY = f"{__name__}.session"
-
-
 def new_session(hass: HomeAssistant) -> aiohttp.ClientSession:
-    """One shared web session that keeps no cookies, so Apple Accounts never mix.
+    """A web session that keeps no cookies, so Apple Accounts never mix.
 
-    Made once and closed by Home Assistant when it stops.
+    Made during an entry's setup, Home Assistant closes it when the entry
+    unloads; each setup therefore makes its own (a cached one would be
+    closed by the first reload and then fail every sync).
     """
-    if (session := hass.data.get(_SESSION_KEY)) is None:
-        session = hass.data[_SESSION_KEY] = async_create_clientsession(
-            hass, cookie_jar=aiohttp.DummyCookieJar()
-        )
-    return session
+    return async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())
 
 
 async def async_check_login(hass: HomeAssistant, user: str, password: str) -> str | None:
     """Sign in once. Returns an error key for the form, or None when it works."""
+    # Outside an entry's setup nothing would close this session, so close it
+    # here once the check is done.
+    session = new_session(hass)
     try:
-        await ICloudCalendar(new_session(hass), user, password).home()
+        await ICloudCalendar(session, user, password).home()
     except ICloudAuthError:
         return "icloud_auth"
     except ICloudError:
         return "icloud_connect"
+    finally:
+        await session.close()
     return None
 
 
